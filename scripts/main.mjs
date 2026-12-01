@@ -8,6 +8,7 @@ import { PGPXManagerApp } from './pg-px-app.mjs';
 import { PGGenerator } from './pg-generator.mjs';
 import { PXManager } from './px-manager.mjs';
 import { rollAbilityCheck, rollSavingThrow, rollExploration } from './fade-rolls.mjs';
+import { applyMetricConversion } from './metric-converter.mjs';
 
 const MODULE_ID = 'fantastic-depths-dm-screen';
 
@@ -497,19 +498,8 @@ Hooks.once('ready', () => {
     }
   }
 
-  // Set default metric system based on language (only on first load)
-  const currentLang = game.settings.get('core', 'language');
-  const metricSetting = game.settings.get(MODULE_ID, 'useMetric');
-  const metricDefaultSet = game.settings.get(MODULE_ID, 'metricDefaultSet');
-
-  // If this is the first time and language is English, default to imperial (false)
-  // User can still manually change it later
-  if (!metricDefaultSet && game.user.isGM) {
-    const defaultMetric = currentLang === 'it'; // true for Italian, false for English
-    game.settings.set(MODULE_ID, 'useMetric', defaultMetric);
-    game.settings.set(MODULE_ID, 'metricDefaultSet', true);
-    console.log(`${MODULE_ID} | Set default metric system to ${defaultMetric} based on language ${currentLang}`);
-  }
+  // Sync fade-compendiums packs with the metric setting (idempotent)
+  applyMetricConversion(game.settings.get(MODULE_ID, 'useMetric'));
 
   // Create Party/Seguaci folders if missing
   ensureFolders();
@@ -1139,7 +1129,8 @@ function registerSettings() {
     config: true,
     restricted: true,
     type: Boolean,
-    default: false
+    default: false,
+    onChange: (value) => applyMetricConversion(value)
   });
 
   // Internal flag to track if metric default has been set based on language - Flag interno per tracciare se il default metrico è stato impostato in base alla lingua

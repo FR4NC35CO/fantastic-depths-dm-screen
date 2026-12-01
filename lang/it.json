@@ -469,6 +469,7 @@
   "ENCOUNTER.RealTPL": "LTP Reale",
   "ENCOUNTER.GenerateBtn": "Genera Incontro",
   "ENCOUNTER.Generating": "Generazione…",
+  "ENCOUNTER.GeneratingWait": "Sto generando l'incontro. Attendere prego...",
   "ENCOUNTER.ResultsTitle": "Incontro",
   "ENCOUNTER.EmptyHint": "Imposta le opzioni e clicca Genera Incontro",
   "ENCOUNTER.HDLabel": "DV",
@@ -488,7 +489,7 @@
   "ENCOUNTER.PlaceFailed": "Errore nel piazzare i mostri sulla scena.",
 
   "SETTINGS.UseMetric": "Usa Sistema Metrico",
-  "SETTINGS.UseMetricHint": "Se abilitato, usa unità metriche (cm per altezza, 36m per movimento). Se disabilitato, usa unità imperiali (piedi/pollici per altezza, 120ft per movimento).",
+  "SETTINGS.UseMetricHint": "Se abilitato, usa unità metriche (cm per altezza, m e km per movimento, raggi d'azione e aree d'effetto). Se disabilitato, usa unità imperiali (piedi/pollici per altezza, ft e mi per movimento, raggi d'azione e aree d'effetto).",
   "PGPXM.UseMetric": "Sistema Metrico",
   "PGPXM.UseMetricHint": "Abilita per usare unità metriche (cm, metri) invece di unità imperiali (piedi, piedi/pollici)",
 

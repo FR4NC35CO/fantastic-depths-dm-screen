@@ -1092,12 +1092,11 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const genBtn = el.querySelector('[data-action="generateEncounter"]');
     if (genBtn) { genBtn.disabled = true; genBtn.textContent = game.i18n.localize('ENCOUNTER.Generating'); }
+    this._showEncLoadingOverlay(true);
 
     try {
       const { EncounterGenerator } = await import('./pg-encounter.mjs');
       const result = await EncounterGenerator.generate({ location, monsterType, rarity, challengeKey, naMode, numGroups, actors });
-
-      if (genBtn) { genBtn.disabled = false; genBtn.textContent = game.i18n.localize('ENCOUNTER.GenerateBtn'); }
 
       if (result.error) {
         ui.notifications.warn(result.error);
@@ -1109,8 +1108,29 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._renderEncounterResults(result);
     } catch (e) {
       console.error(`${MODULE_ID} | Encounter generation error:`, e);
-      if (genBtn) { genBtn.disabled = false; genBtn.textContent = game.i18n.localize('ENCOUNTER.GenerateBtn'); }
       ui.notifications.error(game.i18n.localize('NOTIFY.EncounterGenerationFailed'));
+    } finally {
+      this._showEncLoadingOverlay(false);
+      if (genBtn) { genBtn.disabled = false; genBtn.textContent = game.i18n.localize('ENCOUNTER.GenerateBtn'); }
+    }
+  }
+
+  _showEncLoadingOverlay(show) {
+    const el = this.element;
+    if (!el) return;
+    let overlay = el.querySelector('.fade-enc-loading-overlay');
+    if (show) {
+      if (overlay) return;
+      overlay = document.createElement('div');
+      overlay.className = 'fade-enc-loading-overlay';
+      overlay.innerHTML = `
+        <div class="fade-enc-loading-box">
+          <i class="fas fa-hourglass-half fade-enc-loading-hourglass"></i>
+          <div class="fade-enc-loading-text">${game.i18n.localize('ENCOUNTER.GeneratingWait')}</div>
+        </div>`;
+      el.appendChild(overlay);
+    } else if (overlay) {
+      overlay.remove();
     }
   }
 

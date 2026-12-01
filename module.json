@@ -13,7 +13,7 @@
   "compatibleCoreVersion": "14",
   "compatibility": {
     "minimum": "14",
-    "verified": "14"
+    "verified": "14.371"
   },
   "relationships": {
     "systems": [

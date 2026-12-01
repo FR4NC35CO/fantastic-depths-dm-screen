@@ -2251,6 +2251,42 @@
   cursor: not-allowed;
 }
 
+.fade-enc-loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fade-enc-loading-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.fade-enc-loading-hourglass {
+  font-size: 3em;
+  color: #ffd700;
+  animation: fade-enc-hourglass-spin 1.2s ease-in-out infinite;
+}
+
+@keyframes fade-enc-hourglass-spin {
+  0%   { transform: rotate(0deg); }
+  50%  { transform: rotate(180deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.fade-enc-loading-text {
+  color: #f0e6c8;
+  font-size: 1em;
+  font-weight: bold;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
 .enc-results {
   background: rgb(26 26 46 / 75%);
   border: 1px solid #444;
