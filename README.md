@@ -14,7 +14,7 @@
 Foundry VTT module for Party management, Experience Points (XP) distribution, Encounter and character generation for the **Fantastic Depths** system with BECMI and Rules Cyclopedia rules.
 
 ### Compatibility
-- **Foundry VTT**: v14
+- **Foundry VTT**: v14 (verified 14.371)
 - **System Requirements**: Fantastic Depths
 - **Modules Requirements**: Fantastic Depths Compendiums
 
@@ -70,12 +70,19 @@ Foundry VTT module for Party management, Experience Points (XP) distribution, En
 - Monster pool includes both the compendium and any Monsters/NPCs created in the world (excluding Party and Retainers folders)
 - Real-time TPL (Total Party Level) tracking based on current HP
 - "Drop to Scene" functionality - place generated monsters directly on the map
+- Loading overlay with animated hourglass while generating an encounter
 
 #### ⚔️ Combat Integration
 - Automatic XP tracking from defeated NPCs
 - Treasure table processing at combat end
 - GM-only chat messages for roll table execution
 - Clickable links in chat to execute roll tables
+
+#### 📏 Metric / Imperial Units
+- Optional metric conversion via the "Use Metric System" setting (GM only)
+- Converts to meters the weapon, mastery and spell ranges, area template distances and monster movement in the fade-compendiums packs
+- Original imperial values are automatically restored when the setting is disabled
+- Imperial units are set as the default
 
 ### Usage
 After installation, you'll find the **"DM Screen"** button in the Actors sidebar and a book button just above the hot bar. Click to open the DM Screen.
@@ -126,27 +133,6 @@ For bugs, suggestions, or support:
 - **System**: Fantastic Depths by Forelius
 - **License**: MIT
 
-### Changelog
-#### v1.2.8
-- Foundry VTT v14.368 verified compatibility
-- Updated system requirement to Fantastic Depths v1.2.8
-- Updated module requirement to Fantastic Depths Compendiums v1.0.10
-- Added `relationships.systems` and `relationships.requires` to module.json
-
-#### v1.0.1
-- Foundry VTT v14.364 verified compatibility
-- Fixed treasure table links event delegation for Foundry v14
-- Added localized treasure messages (EN/IT)
-- Added skipXP flag integration with Combat Carousel
-- Restored combat tracking state after GM reload
-- Sorted encounter location dropdown alphabetically
-
-#### v1.0.0
-- Initial release
-- Party and XP management
-- Integrated character generator
-- Foundry V13/V14 compatibility
-
 ---
 
 <a name="italiano"></a>
@@ -155,10 +141,10 @@ For bugs, suggestions, or support:
 Modulo Foundry VTT per la gestione del Party, distribuzione di Punti Esperienza (PX), generazione di incontri e personaggi per il sistema **Fantastic Depths** con regole BECMI e Rules Cyclopedia.
 
 ### Compatibilità
-- **Foundry VTT**: v13 e v14
-- **System Requirements**: Fantastic Depths v1.2.8
-- **Modules Requirements**: Fantastic Depths Compendiums v1.0.10
-- **Versione modulo**: 1.2.8
+- **Foundry VTT**: v14 (verificata 14.371)
+- **System Requirements**: Fantastic Depths
+- **Modules Requirements**: Fantastic Depths Compendiums
+- **Versione modulo**: 1.4.0
 
 ### Installazione
 #### Metodo 1: Manifest URL (Consigliato)
@@ -218,6 +204,13 @@ Modulo Foundry VTT per la gestione del Party, distribuzione di Punti Esperienza 
 - Filtraggio per tipo di mostro, luogo e rarità
 - LTP Dinamico (Livello Totale Party) in tempo reale basato sui PF attuali dei PG
 - Funzione "Inserisci nella Scena" - posiziona i mostri generati direttamente sulla mappa
+- Overlay di caricamento con clessidra animata durante la generazione dell'incontro
+
+#### 📏 Unità Metriche / Imperiali
+- Conversione metrica opzionale tramite l'impostazione "Usa Sistema Metrico" (solo GM)
+- Converte in metri i range di armi, maestrie e incantesimi, le distanze dei template ad area e il movimento dei mostri nei pack di fade-compendiums
+- I valori imperiali originali vengono ripristinati automaticamente disattivando l'impostazione
+- Le unità imperiali sono impostate come predefinite
 
 ### Utilizzo
 Dopo l'installazione, troverai il pulsante **"DM Screen"** nella sidebar degli Attori e un pulsante a forma di libro sopra la hot bar. Clicca per aprire il DM Screen.
@@ -267,21 +260,6 @@ Per bug, suggerimenti o supporto:
 - **Autore**: FR4NC35C0
 - **Sistema**: Fantastic Depths by Forelius
 - **Licenza**: MIT
-
-### Changelog
-#### v1.0.1
-- Compatibilità verificata con Foundry VTT v14.364
-- Fix event delegation link tabelle tesoro per Foundry v14
-- Aggiunti messaggi tesoro localizzati (EN/IT)
-- Integrazione flag skipXP con Combat Carousel
-- Ripristino stato tracciamento combattimento dopo reload GM
-- Ordinamento alfabetico dropdown location degli incontri
-
-#### v1.0.0
-- Rilascio iniziale
-- Gestione Party e PX
-- Generatore personaggi e incontri integrato
-- Compatibilità Foundry V13/V14
 
 ---
 
