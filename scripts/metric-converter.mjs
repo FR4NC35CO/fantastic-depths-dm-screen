@@ -48,6 +48,11 @@ function convertRangeString(s) {
   return out === s ? undefined : out;
 }
 
+// Array-of-schema paths that must be updated wholesale: index-path updates
+// ("system.levels.0.range.short") replace each element with schema-cleaned
+// defaults, wiping sibling fields (name, pDmgFormula, special...).
+const ARRAY_FIELD_PATHS = ['system.levels', 'system.movement.modes'];
+
 /**
  * Builds {update, originals} for one item's system data.
  * @param {object} sys  The item's system data
@@ -67,12 +72,26 @@ function buildItemChange(sys, type) {
       if (typeof v === 'number') set(`system.range.${k}`, v, ftToM(v));
     }
   } else if (type === 'weaponMastery') {
-    (sys?.levels ?? []).forEach((lvl, i) => {
-      for (const k of RANGE_KEYS) {
-        const v = lvl?.range?.[k];
-        if (typeof v === 'number') set(`system.levels.${i}.range.${k}`, v, ftToM(v));
+    const levels = sys?.levels;
+    if (Array.isArray(levels) && levels.length) {
+      let changed = false;
+      const converted = levels.map(lvl => {
+        const l = foundry.utils.deepClone(lvl ?? {});
+        l.range = { ...(lvl?.range ?? {}) };
+        for (const k of RANGE_KEYS) {
+          const v = lvl?.range?.[k];
+          if (typeof v !== 'number') continue;
+          const nv = ftToM(v);
+          if (nv !== v) changed = true;
+          l.range[k] = nv;
+        }
+        return l;
+      });
+      if (changed) {
+        update['system.levels'] = converted;
+        originals['system.levels'] = foundry.utils.deepClone(levels);
       }
-    });
+    }
   } else if (type === 'spell') {
     const conv = convertRangeString(sys?.range);
     if (conv !== undefined) set('system.range', sys.range, conv);
@@ -91,16 +110,50 @@ function buildItemChange(sys, type) {
 /** Builds {update, originals} for an actor's movement modes. */
 function buildActorChange(sys) {
   const update = {}, originals = {};
-  (sys?.movement?.modes ?? []).forEach((mode, i) => {
+  const modes = sys?.movement?.modes;
+  if (!Array.isArray(modes) || !modes.length) return { update, originals };
+  let changed = false;
+  const converted = modes.map(mode => {
+    const m = foundry.utils.deepClone(mode ?? {});
     for (const k of MOVEMENT_KEYS) {
       const v = mode?.[k];
-      if (typeof v === 'number') {
-        update[`system.movement.modes.${i}.${k}`] = ftToM(v);
-        originals[`system.movement.modes.${i}.${k}`] = v;
-      }
+      if (typeof v !== 'number') continue;
+      const nv = ftToM(v);
+      if (nv !== v) changed = true;
+      m[k] = nv;
     }
+    return m;
   });
+  if (changed) {
+    update['system.movement.modes'] = converted;
+    originals['system.movement.modes'] = foundry.utils.deepClone(modes);
+  }
   return { update, originals };
+}
+
+/**
+ * Builds an update restoring stored originals. Leaf paths under array fields
+ * (old flag shape) are merged into a whole-array update built on the CURRENT
+ * data, so unrelated fields are never wiped.
+ */
+function buildRestore(sys, flag) {
+  const update = {};
+  const arrCache = {};
+  for (const [path, v] of Object.entries(flag)) {
+    const base = ARRAY_FIELD_PATHS.find(b => path === b || path.startsWith(`${b}.`));
+    if (!base || path === base) { update[path] = v; continue; }
+    if (!(base in arrCache)) {
+      const cur = foundry.utils.getProperty(sys, base);
+      arrCache[base] = Array.isArray(cur) ? foundry.utils.deepClone(cur) : undefined;
+    }
+    if (arrCache[base]) {
+      foundry.utils.setProperty(arrCache[base], path.slice(base.length + 1), v);
+    }
+  }
+  for (const [base, arr] of Object.entries(arrCache)) {
+    if (arr !== undefined) update[base] = arr;
+  }
+  return update;
 }
 
 /**
@@ -131,7 +184,7 @@ function collectDocChanges(doc, toMetric, docUpdates) {
       originalItems = originals;
     }
   } else if (flag) {
-    Object.assign(update, flag);
+    Object.assign(update, buildRestore(doc.system, flag));
   }
 
   // Embedded items (weapon/spell/etc.) - merged into the actor's update
@@ -147,7 +200,7 @@ function collectDocChanges(doc, toMetric, docUpdates) {
         count++;
       } else {
         if (!iFlag) continue;
-        itemUpdates.push({ _id: item.id, ...iFlag, [`flags.${MODULE_ID}.-=${FLAG_KEY}`]: null });
+        itemUpdates.push({ _id: item.id, ...buildRestore(item.system, iFlag), [`flags.${MODULE_ID}.-=${FLAG_KEY}`]: null });
         count++;
       }
     }
