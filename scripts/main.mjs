@@ -9,6 +9,7 @@ import { PGGenerator } from './pg-generator.mjs';
 import { PXManager } from './px-manager.mjs';
 import { rollAbilityCheck, rollSavingThrow, rollExploration } from './fade-rolls.mjs';
 import { applyMetricConversion } from './metric-converter.mjs';
+import { MetricPacksMenu } from './metric-packs-menu.mjs';
 
 const MODULE_ID = 'fantastic-depths-dm-screen';
 
@@ -1130,7 +1131,38 @@ function registerSettings() {
     restricted: true,
     type: Boolean,
     default: false,
-    onChange: (value) => applyMetricConversion(value)
+    onChange: async (value) => {
+      await applyMetricConversion(value);
+      ui.notifications.info(game.i18n.localize('SETTINGS.MetricReloading'));
+      setTimeout(() => window.location.reload(), 1500);
+    }
+  });
+
+  // Compendium packs selected for metric conversion (null = fade-compendiums default)
+  game.settings.register(MODULE_ID, 'metricPacks', {
+    name: 'Metric Packs',
+    hint: 'Compendium pack collection IDs selected for metric conversion',
+    scope: 'world',
+    config: false,
+    type: Array,
+    default: null
+  });
+
+  game.settings.registerMenu(MODULE_ID, 'metricPacksMenu', {
+    name: 'SETTINGS.MetricPacksMenu',
+    label: 'SETTINGS.MetricPacksMenuLabel',
+    hint: 'SETTINGS.MetricPacksMenuButtonHint',
+    icon: 'fas fa-list-check',
+    type: MetricPacksMenu,
+    restricted: true
+  });
+
+  // Foundry renders menus before settings - move the menu below the useMetric setting
+  Hooks.on('renderSettingsConfig', (app, element) => {
+    const root = element instanceof HTMLElement ? element : element?.[0];
+    const menuGroup = root?.querySelector(`button[data-key="${MODULE_ID}.metricPacksMenu"]`)?.closest('.form-group');
+    const metricGroup = root?.querySelector(`[name="${MODULE_ID}.useMetric"]`)?.closest('.form-group');
+    if (menuGroup && metricGroup && menuGroup !== metricGroup) metricGroup.after(menuGroup);
   });
 
   // Internal flag to track if metric default has been set based on language - Flag interno per tracciare se il default metrico è stato impostato in base alla lingua

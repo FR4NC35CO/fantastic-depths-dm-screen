@@ -1,0 +1,26 @@
+{{!-- Metric Packs Menu --}}
+<div class="metric-packs-menu">
+  <p class="metric-packs-hint">{{localize 'SETTINGS.MetricPacksMenuHint'}}</p>
+  <div class="metric-packs-toolbar">
+    <button type="button" data-action="selectAll"><i class="fas fa-check-double"></i> {{localize 'SETTINGS.MetricPacksAll'}}</button>
+    <button type="button" data-action="clearAll"><i class="fas fa-times"></i> {{localize 'SETTINGS.MetricPacksNone'}}</button>
+  </div>
+  <div class="metric-packs-list">
+    {{#each packs}}
+    <label class="metric-pack-row">
+      <input type="checkbox" name="pack" value="{{id}}" {{#if selected}}checked{{/if}}>
+      <span class="metric-pack-text">
+        <span class="metric-pack-label">{{label}}</span>
+        <span class="metric-pack-meta">{{package}} · {{type}} · {{count}} docs</span>
+      </span>
+    </label>
+    {{else}}
+    <p class="metric-packs-empty">{{localize 'SETTINGS.MetricPacksEmpty'}}</p>
+    {{/each}}
+  </div>
+  <footer class="metric-packs-footer">
+    <button type="button" class="metric-packs-save" data-action="savePacks">
+      <i class="fas fa-save"></i> {{localize 'SETTINGS.MetricPacksSave'}}
+    </button>
+  </footer>
+</div>

@@ -495,7 +495,16 @@
   "ENCOUNTER.PlaceFailed": "Error placing monsters on the scene.",
 
   "SETTINGS.UseMetric": "Use Metric System",
-  "SETTINGS.UseMetricHint": "If enabled, uses metric units (cm for height, m and km for movement, weapon ranges and areas of effect). If disabled, uses imperial units (feet/inches for height, ft and mi for movement, weapon ranges and areas of effect).",
+  "SETTINGS.UseMetricHint": "If enabled, uses metric units (cm for height, m and km for movement, weapon ranges and areas of effect). If disabled, uses imperial units (feet/inches for height, ft and mi for movement, weapon ranges and areas of effect). On save, selected compendiums are converted and the page reloads automatically.",
+  "SETTINGS.MetricReloading": "Compendium conversion complete. Reloading the page...",
+  "SETTINGS.MetricPacksMenu": "Compendiums to Convert",
+  "SETTINGS.MetricPacksMenuLabel": "Select Compendiums",
+  "SETTINGS.MetricPacksMenuButtonHint": "Choose which Fantastic Depths-compatible compendiums to convert to meters when the metric system is enabled.",
+  "SETTINGS.MetricPacksMenuHint": "Select the compendiums to convert to meters. Packs removed from the selection are restored to feet.",
+  "SETTINGS.MetricPacksAll": "Select All",
+  "SETTINGS.MetricPacksNone": "Clear All",
+  "SETTINGS.MetricPacksEmpty": "No compatible compendiums found.",
+  "SETTINGS.MetricPacksSave": "Save Selection",
   "PGPXM.UseMetric": "Metric System",
   "PGPXM.UseMetricHint": "Enable to use metric units (cm, meters) instead of imperial units (feet, feet/inches)",
 

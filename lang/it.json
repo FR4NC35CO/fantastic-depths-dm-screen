@@ -489,7 +489,16 @@
   "ENCOUNTER.PlaceFailed": "Errore nel piazzare i mostri sulla scena.",
 
   "SETTINGS.UseMetric": "Usa Sistema Metrico",
-  "SETTINGS.UseMetricHint": "Se abilitato, usa unità metriche (cm per altezza, m e km per movimento, raggi d'azione e aree d'effetto). Se disabilitato, usa unità imperiali (piedi/pollici per altezza, ft e mi per movimento, raggi d'azione e aree d'effetto).",
+  "SETTINGS.UseMetricHint": "Se abilitato, usa unità metriche (cm per altezza, m e km per movimento, raggi d'azione e aree d'effetto). Se disabilitato, usa unità imperiali (piedi/pollici per altezza, ft e mi per movimento, raggi d'azione e aree d'effetto). Al salvataggio i compendi selezionati vengono convertiti e la pagina viene ricaricata automaticamente.",
+  "SETTINGS.MetricReloading": "Conversione dei compendi completata. Ricaricamento della pagina in corso...",
+  "SETTINGS.MetricPacksMenu": "Compendi da Convertire",
+  "SETTINGS.MetricPacksMenuLabel": "Seleziona Compendi",
+  "SETTINGS.MetricPacksMenuButtonHint": "Scegli quali compendi compatibili con Fantastic Depths convertire in metri quando il sistema metrico è attivo.",
+  "SETTINGS.MetricPacksMenuHint": "Seleziona i compendi da convertire in metri. I pack rimossi dalla selezione vengono ripristinati in piedi.",
+  "SETTINGS.MetricPacksAll": "Seleziona Tutti",
+  "SETTINGS.MetricPacksNone": "Deseleziona Tutti",
+  "SETTINGS.MetricPacksEmpty": "Nessun compendio compatibile trovato.",
+  "SETTINGS.MetricPacksSave": "Salva Selezione",
   "PGPXM.UseMetric": "Sistema Metrico",
   "PGPXM.UseMetricHint": "Abilita per usare unità metriche (cm, metri) invece di unità imperiali (piedi, piedi/pollici)",
 

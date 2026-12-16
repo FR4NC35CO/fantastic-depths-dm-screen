@@ -6,6 +6,7 @@
 
 const MODULE_ID = 'fantastic-depths-dm-screen';
 const FLAG_KEY = 'imperialValues';
+const FLAG_MARKER = '_converted';
 
 const FT_TO_M = 0.3;
 const YD_TO_M = 0.9144;
@@ -14,7 +15,9 @@ const MI_TO_KM = 1.60934;
 // Template keys holding distances. direction/angle are degrees - NOT converted.
 const TEMPLATE_KEYS = ['distance', 'width', 'maxRange'];
 const RANGE_KEYS = ['short', 'medium', 'long'];
-const MOVEMENT_KEYS = ['base', 'turn', 'round', 'day', 'run'];
+// Only 'base' is real input: turn/round/day/run are re-derived from base by the
+// system's prepareMovementRates, so written values for them are overwritten.
+const MOVEMENT_KEYS = ['base'];
 
 /** Feet -> meters: x0.3 rounded; sub-meter values keep decimals (1' -> 0.3m). */
 function ftToM(n) {
@@ -140,6 +143,7 @@ function buildRestore(sys, flag) {
   const update = {};
   const arrCache = {};
   for (const [path, v] of Object.entries(flag)) {
+    if (path === FLAG_MARKER) continue;
     const base = ARRAY_FIELD_PATHS.find(b => path === b || path.startsWith(`${b}.`));
     if (!base || path === base) { update[path] = v; continue; }
     if (!(base in arrCache)) {
@@ -157,34 +161,73 @@ function buildRestore(sys, flag) {
 }
 
 /**
+ * True when every leaf value of `expected` appears in `actual` with the same
+ * value. Extra keys in `actual` (schema-augmented runtime data) are ignored.
+ */
+function containsValues(expected, actual) {
+  if (expected !== null && typeof expected === 'object') {
+    if (actual === null || typeof actual !== 'object') return false;
+    return Object.entries(expected).every(([k, v]) => containsValues(v, actual[k]));
+  }
+  return expected === actual;
+}
+
+let _mismatchLogged = false;
+
+/**
+ * True when a stored flag equals the doc's CURRENT values: the doc holds
+ * imperial data under a stale flag (a revert that restored values without
+ * deleting the flag). The flag's originals stay valid — converting reuses them.
+ */
+function flagMatchesCurrent(doc, flag) {
+  const entries = Object.entries(flag ?? {}).filter(([k]) => k !== FLAG_MARKER);
+  const match = entries.length > 0 && entries.every(([path, v]) =>
+    containsValues(v, foundry.utils.getProperty(doc, path)));
+  if (!match && entries.length && !_mismatchLogged) {
+    _mismatchLogged = true;
+    const [path, v] = entries.find(([p, fv]) =>
+      !containsValues(fv, foundry.utils.getProperty(doc, p)));
+    console.log(`${MODULE_ID} | Metric converter: flag differs on ${doc.documentName} "${doc.name}" at "${path}"`,
+      { flag: v, current: foundry.utils.getProperty(doc, path) });
+  }
+  return match;
+}
+
+/**
  * Collects batched updates for one document.
  * @returns {number} count of modified entities (doc + embedded items)
  */
 function collectDocChanges(doc, toMetric, docUpdates) {
   let count = 0;
   const flag = doc.getFlag(MODULE_ID, FLAG_KEY);
+  const staleFlag = toMetric && flag && !flag[FLAG_MARKER] && flagMatchesCurrent(doc, flag);
   const update = {};
   let originalItems = null;
   const isActor = doc.documentName === 'Actor';
 
   // Actors may already be flagged (movement converted) while embedded items are not
-  if (toMetric && flag && !isActor) return 0;
+  if (toMetric && flag && !staleFlag && !isActor) return 0;
   if (!toMetric && !flag) {
     if (!isActor) return 0;
     const hasFlaggedItems = [...doc.items].some(i => i.getFlag(MODULE_ID, FLAG_KEY));
     if (!hasFlaggedItems) return 0;
   }
 
+  // Plain system data: mode/level elements are data-model class instances whose
+  // deepClone shares state with the live document — toObject() gives writable
+  // plain objects so converted values actually land in the update payload.
+  const sysData = doc.toObject().system;
+
   if (toMetric) {
-    if (!flag) {
+    if (!flag || staleFlag) {
       const { update: sysUpd, originals } = isActor
-        ? buildActorChange(doc.system)
-        : buildItemChange(doc.system, doc.type);
+        ? buildActorChange(sysData)
+        : buildItemChange(sysData, doc.type);
       Object.assign(update, sysUpd);
       originalItems = originals;
     }
   } else if (flag) {
-    Object.assign(update, buildRestore(doc.system, flag));
+    Object.assign(update, buildRestore(sysData, flag));
   }
 
   // Embedded items (weapon/spell/etc.) - merged into the actor's update
@@ -192,15 +235,16 @@ function collectDocChanges(doc, toMetric, docUpdates) {
     const itemUpdates = [];
     for (const item of doc.items) {
       const iFlag = item.getFlag(MODULE_ID, FLAG_KEY);
+      const iSys = item.toObject().system;
       if (toMetric) {
-        if (iFlag) continue;
-        const { update: iUpd, originals: iOrig } = buildItemChange(item.system, item.type);
+        if (iFlag && (iFlag[FLAG_MARKER] || !flagMatchesCurrent(item, iFlag))) continue;
+        const { update: iUpd, originals: iOrig } = buildItemChange(iSys, item.type);
         if (!Object.keys(iUpd).length) continue;
-        itemUpdates.push({ _id: item.id, ...iUpd, [`flags.${MODULE_ID}.${FLAG_KEY}`]: iOrig });
+        itemUpdates.push({ _id: item.id, ...iUpd, [`flags.${MODULE_ID}.${FLAG_KEY}`]: { [FLAG_MARKER]: 1, ...iOrig } });
         count++;
       } else {
         if (!iFlag) continue;
-        itemUpdates.push({ _id: item.id, ...buildRestore(item.system, iFlag), [`flags.${MODULE_ID}.-=${FLAG_KEY}`]: null });
+        itemUpdates.push({ _id: item.id, ...buildRestore(iSys, iFlag), [`flags.${MODULE_ID}.${FLAG_KEY}`]: new foundry.data.operators.ForcedDeletion() });
         count++;
       }
     }
@@ -209,29 +253,87 @@ function collectDocChanges(doc, toMetric, docUpdates) {
 
   if (!Object.keys(update).length) return 0;
   if (toMetric) {
-    if (!flag) update[`flags.${MODULE_ID}.${FLAG_KEY}`] = originalItems ?? {};
+    if (!flag || staleFlag) update[`flags.${MODULE_ID}.${FLAG_KEY}`] = { [FLAG_MARKER]: 1, ...(originalItems ?? {}) };
   } else if (flag) {
-    update[`flags.${MODULE_ID}.-=${FLAG_KEY}`] = null;
+    update[`flags.${MODULE_ID}.${FLAG_KEY}`] = new foundry.data.operators.ForcedDeletion();
   }
   docUpdates.push({ _id: doc.id, ...update });
   return count + 1;
 }
 
 /**
- * Applies or reverts metric conversion on all fade-compendiums Item/Actor packs.
- * Idempotent: original values are stored in a flag for exact restore.
+ * Packs compatible with the Fantastic Depths system: FaDe module packs
+ * plus any world compendiums (which use the active system).
  */
-export async function applyMetricConversion(toMetric) {
-  if (!game.user.isGM || game.user !== game.users.activeGM) return;
+export function getCompatiblePacks() {
+  return game.packs.filter(p =>
+    ['Item', 'Actor'].includes(p.documentName) &&
+    (p.metadata.system === 'fantastic-depths' || p.metadata.packageType === 'world'));
+}
 
-  const packs = game.packs.filter(p =>
-    p.metadata.packageName === 'fade-compendiums' &&
-    ['Item', 'Actor'].includes(p.documentName));
+/** Selected pack collection IDs. null = never configured -> fade-compendiums packs. */
+export function getSelectedPackIds() {
+  const raw = game.settings.get(MODULE_ID, 'metricPacks');
+  if (raw === null || raw === undefined) {
+    return getCompatiblePacks()
+      .filter(p => p.metadata.packageName === 'fade-compendiums')
+      .map(p => p.collection);
+  }
+  return raw;
+}
+
+/**
+ * A batched updateDocuments can silently drop 'system.movement.modes' on some
+ * docs (observed on vehicle actors: the flag lands, the array keeps old values).
+ * Re-check each modes update after the batch and retry failures one-by-one so
+ * no document is left half-converted.
+ */
+async function verifyModesApplied(pack, docClass, docUpdates) {
+  const checks = docUpdates.filter(u => 'system.movement.modes' in u);
+  if (!checks.length) return;
+  const fresh = new Map((await pack.getDocuments()).map(d => [d.id, d]));
+  for (const u of checks) {
+    const expected = u['system.movement.modes'];
+    const cur = fresh.get(u._id)?.system?.movement?.modes;
+    const ok = Array.isArray(cur) && expected.every((m, i) => cur[i]?.base === m.base);
+    if (ok) continue;
+    try {
+      await docClass.updateDocuments([u], { pack: pack.collection });
+      console.warn(`${MODULE_ID} | Metric converter: retried "${fresh.get(u._id)?.name ?? u._id}" after silent batch drop`);
+    } catch (e) {
+      console.warn(`${MODULE_ID} | Metric converter: "${fresh.get(u._id)?.name ?? u._id}" still failed after retry`, e);
+    }
+  }
+}
+
+/**
+ * Applies or reverts metric conversion on Item/Actor packs.
+ * Idempotent: original values are stored in a flag for exact restore.
+ * @param {boolean} toMetric  true = convert feet->m, false = restore feet
+ * @param {string[]|null} onlyPackIds  limit to these pack collection IDs
+ *                                   (default: selected packs for conversion,
+ *                                    all compatible packs for revert)
+ */
+export async function applyMetricConversion(toMetric, onlyPackIds = null) {
+  if (!game.user.isGM || (game.users.activeGM && game.user !== game.users.activeGM)) {
+    console.log(`${MODULE_ID} | Metric converter skipped: user is not the active GM`);
+    return;
+  }
+
+  _mismatchLogged = false;
+  const compatible = getCompatiblePacks();
+  const selected = new Set(getSelectedPackIds());
+  const packs = compatible.filter(p => {
+    if (onlyPackIds) return onlyPackIds.includes(p.collection);
+    return toMetric ? selected.has(p.collection) : true; // revert scans all compatible packs
+  });
+  console.log(`${MODULE_ID} | Metric converter: ${toMetric ? 'converting' : 'reverting'} packs:`,
+    packs.map(p => p.collection));
 
   let total = 0;
   for (const pack of packs) {
-    await pack.configure({ locked: false });
     try {
+      await pack.configure({ locked: false });
       const docs = await pack.getDocuments();
       const docUpdates = [];
       for (const doc of docs) {
@@ -244,17 +346,22 @@ export async function applyMetricConversion(toMetric) {
       if (docUpdates.length) {
         const docClass = pack.documentName === 'Item' ? Item : Actor;
         await docClass.updateDocuments(docUpdates, { pack: pack.collection });
+        await verifyModesApplied(pack, docClass, docUpdates);
       }
+    } catch (e) {
+      console.warn(`${MODULE_ID} | Metric converter: pack ${pack.collection} failed`, e);
     } finally {
-      await pack.configure({ locked: true });
+      try { await pack.configure({ locked: true }); } catch (e) { /* relock best-effort */ }
     }
   }
 
   if (total > 0) {
     const msg = toMetric
-      ? `Converted ${total} entries feet->meters in fade-compendiums`
-      : `Restored ${total} entries to feet in fade-compendiums`;
+      ? `Converted ${total} entries feet->meters in selected compendiums`
+      : `Restored ${total} entries to feet in selected compendiums`;
     ui.notifications.info(`${MODULE_ID} | ${msg}`);
     console.log(`${MODULE_ID} | ${msg}`);
+  } else {
+    console.log(`${MODULE_ID} | Metric converter: 0 documents changed`);
   }
 }

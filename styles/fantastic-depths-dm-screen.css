@@ -2287,6 +2287,87 @@
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
 
+/* Metric Packs Menu */
+.metric-packs-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 4px;
+}
+
+.metric-packs-hint {
+  font-size: 0.8em;
+  color: #999;
+  font-style: italic;
+  margin: 0;
+}
+
+.metric-packs-toolbar {
+  display: flex;
+  gap: 8px;
+}
+
+.metric-packs-toolbar button {
+  font-size: 0.75em;
+  padding: 2px 8px;
+}
+
+.metric-packs-list {
+  flex: 1;
+  overflow-y: auto;
+  border: 1px solid #444;
+  border-radius: 4px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metric-pack-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.metric-pack-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.metric-pack-row input {
+  flex-shrink: 0;
+}
+
+.metric-pack-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.metric-pack-label {
+  font-size: 0.85em;
+  color: #e0e0e0;
+}
+
+.metric-pack-meta {
+  font-size: 0.7em;
+  color: #888;
+}
+
+.metric-packs-empty {
+  color: #888;
+  font-style: italic;
+  text-align: center;
+}
+
+.metric-packs-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .enc-results {
   background: rgb(26 26 46 / 75%);
   border: 1px solid #444;
