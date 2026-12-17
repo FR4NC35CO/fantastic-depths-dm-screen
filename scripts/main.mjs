@@ -11,6 +11,7 @@ import { rollAbilityCheck, rollSavingThrow, rollExploration } from './fade-rolls
 import { applyMetricConversion } from './metric-converter.mjs';
 import { MetricPacksMenu } from './metric-packs-menu.mjs';
 import { installRegionAoE, uninstallRegionAoE } from './region-aoe.mjs';
+import { installAATemplateBridge, uninstallAATemplateBridge } from './aa-template-bridge.mjs';
 
 const MODULE_ID = 'fantastic-depths-dm-screen';
 
@@ -505,6 +506,9 @@ Hooks.once('ready', () => {
 
   // AoE on Regions chat interceptor (enabled by default)
   if (game.settings.get(MODULE_ID, 'useRegionAoE')) installRegionAoE();
+
+  // AA template bridge: forward placed AoE regions to Automated Animations
+  if (game.settings.get(MODULE_ID, 'useAATemplateBridge')) installAATemplateBridge();
 
   // Create Party/Seguaci folders if missing
   ensureFolders();
@@ -1171,6 +1175,18 @@ function registerSettings() {
     type: Boolean,
     default: true,
     onChange: (value) => value ? installRegionAoE() : uninstallRegionAoE()
+  });
+
+  // AA template bridge: placed AoE regions trigger the matching AA Templates animation
+  game.settings.register(MODULE_ID, 'useAATemplateBridge', {
+    name: 'SETTINGS.AATemplateBridge',
+    hint: 'SETTINGS.AATemplateBridgeHint',
+    scope: 'world',
+    config: true,
+    restricted: true,
+    type: Boolean,
+    default: true,
+    onChange: (value) => value ? installAATemplateBridge() : uninstallAATemplateBridge()
   });
 
   // Foundry renders menus before settings - move the menu below the useMetric setting

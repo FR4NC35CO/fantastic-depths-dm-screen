@@ -144,7 +144,7 @@ Modulo Foundry VTT per la gestione del Party, distribuzione di Punti Esperienza 
 - **Foundry VTT**: v14 (verificata 14.371)
 - **System Requirements**: Fantastic Depths
 - **Modules Requirements**: Fantastic Depths Compendiums
-- **Versione modulo**: 1.4.3
+- **Versione modulo**: 1.4.4
 
 ### Installazione
 #### Metodo 1: Manifest URL (Consigliato)

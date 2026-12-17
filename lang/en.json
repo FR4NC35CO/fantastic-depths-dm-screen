@@ -507,6 +507,8 @@
   "SETTINGS.MetricPacksSave": "Save Selection",
   "SETTINGS.RegionAoE": "Area Effects on Regions",
   "SETTINGS.RegionAoEHint": "If enabled, when no token is selected or targeted, the chat Apply damage/heal and Saving Throw buttons affect all tokens inside the Region matching the item name. Targets that pass the save take half damage.",
+  "SETTINGS.AATemplateBridge": "AA animations on AoE templates",
+  "SETTINGS.AATemplateBridgeHint": "If enabled and Automated Animations is installed, when a template (region) is placed via a chat card's Place Template button, it is forwarded to AA which plays the animation configured in the Templates menu entry matching the item name.",
   "PGPXM.UseMetric": "Metric System",
   "PGPXM.UseMetricHint": "Enable to use metric units (cm, meters) instead of imperial units (feet, feet/inches)",
 

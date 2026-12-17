@@ -501,6 +501,8 @@
   "SETTINGS.MetricPacksSave": "Salva Selezione",
   "SETTINGS.RegionAoE": "Aree di Effetto su Regioni",
   "SETTINGS.RegionAoEHint": "Se attivo, quando nessun token è selezionato o targhettato, i pulsanti Applica danno/cura e Tiro Salvezza della chat colpiscono tutti i token dentro la Regione con lo stesso nome dell'oggetto. Chi supera il tiro salvezza subisce metà danno.",
+  "SETTINGS.AATemplateBridge": "Animazioni AA sui template AoE",
+  "SETTINGS.AATemplateBridgeHint": "Se attivo e Automated Animations è installato, quando un template (regione) viene piazzato dal bottone Place Template di una chat card, viene inoltrato ad AA che riproduce l'animazione configurata nel menu Templates con lo stesso nome dell'oggetto.",
   "PGPXM.UseMetric": "Sistema Metrico",
   "PGPXM.UseMetricHint": "Abilita per usare unità metriche (cm, metri) invece di unità imperiali (piedi, piedi/pollici)",
 
