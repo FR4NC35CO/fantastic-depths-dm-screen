@@ -505,11 +505,25 @@
   "SETTINGS.MetricPacksNone": "Clear All",
   "SETTINGS.MetricPacksEmpty": "No compatible compendiums found.",
   "SETTINGS.MetricPacksSave": "Save Selection",
+  "SETTINGS.RegionAoE": "Area Effects on Regions",
+  "SETTINGS.RegionAoEHint": "If enabled, when no token is selected or targeted, the chat Apply damage/heal and Saving Throw buttons affect all tokens inside the Region matching the item name. Targets that pass the save take half damage.",
   "PGPXM.UseMetric": "Metric System",
   "PGPXM.UseMetricHint": "Enable to use metric units (cm, meters) instead of imperial units (feet, feet/inches)",
 
   "TREASURE.Available": "💎 Treasure Available",
   "TREASURE.ClickInstruction": "Click links to roll treasure tables:",
   "TREASURE.Type": "Treasure Type {type}",
-  "TREASURE.NoTreasure": "No treasure"
+  "TREASURE.NoTreasure": "No treasure",
+
+  "AoE.Active": "AoE Regions active",
+  "AoE.Disabled": "AoE Regions disabled",
+  "AoE.AllRegions": "All regions",
+  "AoE.Cancel": "Cancel",
+  "AoE.PickRegion": "Choose the Region",
+  "AoE.PickRegionText": "No region matches the effect name. Which region should be used?",
+  "AoE.NoTokens": "AoE Regions: no tokens found in region \"{name}\".",
+  "AoE.Applied": "AoE Regions: {kind} applied to {targets}",
+  "AoE.Heal": "healing",
+  "AoE.Damage": "damage",
+  "AoE.Saves": "AoE Regions: saving throw for {names}"
 }

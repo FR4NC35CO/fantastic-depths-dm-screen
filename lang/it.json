@@ -499,11 +499,25 @@
   "SETTINGS.MetricPacksNone": "Deseleziona Tutti",
   "SETTINGS.MetricPacksEmpty": "Nessun compendio compatibile trovato.",
   "SETTINGS.MetricPacksSave": "Salva Selezione",
+  "SETTINGS.RegionAoE": "Aree di Effetto su Regioni",
+  "SETTINGS.RegionAoEHint": "Se attivo, quando nessun token è selezionato o targhettato, i pulsanti Applica danno/cura e Tiro Salvezza della chat colpiscono tutti i token dentro la Regione con lo stesso nome dell'oggetto. Chi supera il tiro salvezza subisce metà danno.",
   "PGPXM.UseMetric": "Sistema Metrico",
   "PGPXM.UseMetricHint": "Abilita per usare unità metriche (cm, metri) invece di unità imperiali (piedi, piedi/pollici)",
 
   "TREASURE.Available": "💎 Tesoro Disponibile",
   "TREASURE.ClickInstruction": "Clicca i link per lanciare le tabelle tesoro:",
   "TREASURE.Type": "Tesoro Tipo {type}",
-  "TREASURE.NoTreasure": "Nessun tesoro"
+  "TREASURE.NoTreasure": "Nessun tesoro",
+
+  "AoE.Active": "AoE Regioni attivo",
+  "AoE.Disabled": "AoE Regioni disattivato",
+  "AoE.AllRegions": "Tutte le regioni",
+  "AoE.Cancel": "Annulla",
+  "AoE.PickRegion": "Scegli la Regione",
+  "AoE.PickRegionText": "Nessuna regione con il nome dell'effetto. Quale regione usare?",
+  "AoE.NoTokens": "AoE Regioni: nessun token trovato nella regione \"{name}\".",
+  "AoE.Applied": "AoE Regioni: {kind} applicato a {targets}",
+  "AoE.Heal": "cura",
+  "AoE.Damage": "danno",
+  "AoE.Saves": "AoE Regioni: tiro salvezza per {names}"
 }

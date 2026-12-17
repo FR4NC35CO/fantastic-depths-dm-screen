@@ -10,6 +10,7 @@ import { PXManager } from './px-manager.mjs';
 import { rollAbilityCheck, rollSavingThrow, rollExploration } from './fade-rolls.mjs';
 import { applyMetricConversion } from './metric-converter.mjs';
 import { MetricPacksMenu } from './metric-packs-menu.mjs';
+import { installRegionAoE, uninstallRegionAoE } from './region-aoe.mjs';
 
 const MODULE_ID = 'fantastic-depths-dm-screen';
 
@@ -501,6 +502,9 @@ Hooks.once('ready', () => {
 
   // Sync fade-compendiums packs with the metric setting (idempotent)
   applyMetricConversion(game.settings.get(MODULE_ID, 'useMetric'));
+
+  // AoE on Regions chat interceptor (enabled by default)
+  if (game.settings.get(MODULE_ID, 'useRegionAoE')) installRegionAoE();
 
   // Create Party/Seguaci folders if missing
   ensureFolders();
@@ -1155,6 +1159,18 @@ function registerSettings() {
     icon: 'fas fa-list-check',
     type: MetricPacksMenu,
     restricted: true
+  });
+
+  // AoE on Regions: chat Apply/Save buttons target all tokens in the named region (GM)
+  game.settings.register(MODULE_ID, 'useRegionAoE', {
+    name: 'SETTINGS.RegionAoE',
+    hint: 'SETTINGS.RegionAoEHint',
+    scope: 'world',
+    config: true,
+    restricted: true,
+    type: Boolean,
+    default: true,
+    onChange: (value) => value ? installRegionAoE() : uninstallRegionAoE()
   });
 
   // Foundry renders menus before settings - move the menu below the useMetric setting
