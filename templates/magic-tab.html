@@ -1,0 +1,325 @@
+{{!-- Magic Item Creation Tab - Rules Cyclopedia pp. 250-255 --}}
+<div class="magic-section">
+
+  {{!-- Row 1: Enchanter · Ability · Category --}}
+  <div class="magic-controls-row">
+    <div class="magic-field magic-field-wide">
+      <label for="magic-caster">{{localize 'MAGIC.Enchanter'}}</label>
+      <select id="magic-caster" name="magic-caster">
+        <option value="__DM__" data-level="36" data-int="18" data-wis="18" selected>DUNGEON MASTER</option>
+        {{#each actors as |a|}}
+        <option value="{{a.id}}" data-level="{{a.level}}" data-int="{{a.abilities.int}}" data-wis="{{a.abilities.wis}}">{{a.name}} ({{a.class}} {{a.level}})</option>
+        {{/each}}
+      </select>
+    </div>
+    <div class="magic-field magic-field-narrow">
+      <label for="magic-ability">{{localize 'MAGIC.Ability'}}</label>
+      <select id="magic-ability" name="magic-ability">
+        <option value="int" selected>INT</option>
+        <option value="wis">WIS</option>
+      </select>
+    </div>
+  </div>
+
+  {{!-- Row 2: Item name · Identified --}}
+  <div class="magic-controls-row">
+    <div class="magic-field magic-field-grow">
+      <label for="magic-name">{{localize 'MAGIC.ItemName'}}</label>
+      <input type="text" id="magic-name" name="magic-name" maxlength="60">
+    </div>
+    <div class="magic-field magic-field-narrow">
+      <label>&nbsp;</label>
+      <div class="magic-check">
+        <input type="checkbox" id="magic-identified" name="magic-identified">
+        <label for="magic-identified">{{localize 'MAGIC.Identified'}}</label>
+      </div>
+    </div>
+  </div>
+
+  {{!-- Row 3: Category · base type (Category left of Type) --}}
+  <div class="magic-controls-row">
+    <div class="magic-field magic-field-wide">
+      <label for="magic-category">{{localize 'MAGIC.Category'}}</label>
+      <select id="magic-category" name="magic-category">
+        <option value="weapon" selected>{{localize 'MAGIC.Cat_weapon'}}</option>
+        <option value="armor">{{localize 'MAGIC.Cat_armor'}}</option>
+        <option value="ammo">{{localize 'MAGIC.Cat_ammo'}}</option>
+        <option value="misc">{{localize 'MAGIC.Cat_misc'}}</option>
+        <option value="construct">{{localize 'MAGIC.Cat_construct'}}</option>
+        <option value="huge">{{localize 'MAGIC.Cat_huge'}}</option>
+      </select>
+    </div>
+    <div class="magic-field magic-field-wide magic-weapon-only" data-cat-only="weapon">
+      <label for="magic-weapon-type">{{localize 'MAGIC.WeaponType'}}</label>
+      <select id="magic-weapon-type" name="magic-weapon-type">
+        <option value="">—</option>
+        {{!-- Options populated from world/compendium weapons --}}
+      </select>
+    </div>
+    <div class="magic-field magic-field-wide magic-armor-only" data-cat-only="armor">
+      <label for="magic-armor-type">{{localize 'MAGIC.ArmorType'}}</label>
+      <select id="magic-armor-type" name="magic-armor-type">
+        <option value="">—</option>
+        {{!-- Options populated from world/compendium armors --}}
+      </select>
+    </div>
+    <div class="magic-field magic-field-wide magic-ammo-only" data-cat-only="ammo">
+      <label for="magic-ammo-type">{{localize 'MAGIC.AmmoType'}}</label>
+      <select id="magic-ammo-type" name="magic-ammo-type">
+        <option value="">—</option>
+        {{!-- Options populated from world/compendium ammo --}}
+      </select>
+    </div>
+    <div class="magic-field magic-field-wide magic-misc-only" data-cat-only="misc">
+      <label for="magic-subtype">{{localize 'MAGIC.Subtype'}}</label>
+      <select id="magic-subtype" name="magic-subtype">
+        <option value="item" selected>{{localize 'MAGIC.Subtype_item'}}</option>
+        <option value="potion">{{localize 'MAGIC.Subtype_potion'}}</option>
+        <option value="scroll">{{localize 'MAGIC.Subtype_scroll'}}</option>
+        <option value="ring">{{localize 'MAGIC.Subtype_ring'}}</option>
+        <option value="wand">{{localize 'MAGIC.Subtype_wand'}}</option>
+        <option value="staff">{{localize 'MAGIC.Subtype_staff'}}</option>
+      </select>
+    </div>
+    <div class="magic-field magic-field-narrow magic-ammo-only" data-cat-only="ammo">
+      <label for="magic-qty">{{localize 'MAGIC.Quantity'}}</label>
+      <input type="number" id="magic-qty" name="magic-qty" min="1" max="999" step="1" value="20">
+    </div>
+  </div>
+
+  {{!-- ============ WEAPON / ARMOR / AMMO ============ --}}
+  <div class="magic-cat" data-cat="weapon armor ammo">
+    {{!-- Owner (pays + owns the target item) · existing item to upgrade --}}
+    <div class="magic-controls-row">
+      <div class="magic-field magic-field-wide">
+        <label for="magic-owner">{{localize 'MAGIC.Owner'}}</label>
+        <select id="magic-owner" name="magic-owner">
+          <option value="">—</option>
+          {{#each actors as |a|}}
+          <option value="{{a.id}}">{{a.name}} ({{a.class}} {{a.level}})</option>
+          {{/each}}
+        </select>
+      </div>
+      <div class="magic-field magic-field-wide">
+        <label for="magic-item">{{localize 'MAGIC.ExistingItem'}}</label>
+        <select id="magic-item" name="magic-item">
+          <option value="">{{localize 'MAGIC.NewItem'}}</option>
+        </select>
+      </div>
+      <div class="magic-field magic-field-wide">
+        <label for="magic-component">{{localize 'MAGIC.Component'}} <span id="magic-component-value" class="magic-component-value"></span></label>
+        <select id="magic-component" name="magic-component">
+          <option value="">{{localize 'MAGIC.ComponentNone'}}</option>
+        </select>
+      </div>
+    </div>
+    <div class="magic-controls-row">
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-price">{{localize 'MAGIC.BasePrice'}}</label>
+        <input type="number" id="magic-price" name="magic-price" min="0" step="1" value="10">
+      </div>
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-enc">{{localize 'MAGIC.Encumbrance'}}</label>
+        <input type="number" id="magic-enc" name="magic-enc" min="0" step="1" value="20">
+      </div>
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-bonus">{{localize 'MAGIC.Bonus'}}</label>
+        <div class="magic-counter">
+          <button type="button" class="magic-counter-btn" data-delta="-1">&#8722;</button>
+          <input type="number" id="magic-bonus" name="magic-bonus" step="1" value="1" data-min="-5" data-max="5">
+          <button type="button" class="magic-counter-btn" data-delta="1">&#43;</button>
+        </div>
+      </div>
+      <div class="magic-field magic-field-narrow magic-armor-only" data-cat-only="armor">
+        <label for="magic-ac">{{localize 'MAGIC.BaseAC'}}</label>
+        <input type="number" id="magic-ac" name="magic-ac" min="0" max="9" step="1" value="0">
+      </div>
+      <div class="magic-field magic-field-narrow magic-weapon-only" data-cat-only="weapon">
+        <label for="magic-damage">{{localize 'MAGIC.DamageRoll'}}</label>
+        <input type="text" id="magic-damage" name="magic-damage" placeholder="1d8" maxlength="10">
+      </div>
+    </div>
+    <div class="magic-controls-row">
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-vs-bonus">{{localize 'MAGIC.VsBonus'}}</label>
+        <div class="magic-counter">
+          <button type="button" class="magic-counter-btn" data-delta="-1">&#8722;</button>
+          <input type="number" id="magic-vs-bonus" name="magic-vs-bonus" step="1" value="0" data-min="0" data-max="5">
+          <button type="button" class="magic-counter-btn" data-delta="1">&#43;</button>
+        </div>
+      </div>
+      <div class="magic-field magic-field-wide">
+        <label for="magic-vs-group">{{localize 'MAGIC.VsGroup'}}</label>
+        <select id="magic-vs-group" name="magic-vs-group">
+          <option value="">—</option>
+          {{!-- Options populated from CONFIG.FADE.ActorGroups in _initMagicTab --}}
+        </select>
+      </div>
+      <div class="magic-field" id="magic-vs-special-field" style="display:none;">
+        <label for="magic-vs-special" id="magic-vs-special-label">{{localize 'MAGIC.VsSpecialName'}}</label>
+        <input type="text" id="magic-vs-special" name="magic-vs-special" maxlength="60">
+      </div>
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-vs-restrictions">{{localize 'MAGIC.Restrictions'}} <i class="fa-solid fa-circle-info magic-info-icon" title="{{localize 'MAGIC.RestrictionsInfoVs'}}"></i></label>
+        <div class="magic-counter">
+          <button type="button" class="magic-counter-btn" data-delta="-1">&#8722;</button>
+          <input type="number" id="magic-vs-restrictions" name="magic-vs-restrictions" step="1" value="0" data-min="0" data-max="3">
+          <button type="button" class="magic-counter-btn" data-delta="1">&#43;</button>
+        </div>
+      </div>
+    </div>
+    <div class="magic-subtitle">{{localize 'MAGIC.Effects'}}</div>
+    <div class="magic-effects-grid">
+      <span class="magic-eff-head">{{localize 'MAGIC.EffSpell'}}</span>
+      <span class="magic-eff-head"></span>
+      <span class="magic-eff-head">{{localize 'MAGIC.EffPermanent'}}</span>
+      <span class="magic-eff-head">{{localize 'MAGIC.EffRestrictions'}} <i class="fa-solid fa-circle-info magic-info-icon" title="{{localize 'MAGIC.RestrictionsInfoEff'}}"></i></span>
+      {{#each magicEffectRows as |row|}}
+      <select class="magic-eff-spell" name="magic-eff-spell-{{row}}">
+        <option value="">—</option>
+        {{!-- Options populated from the selected caster's spell items --}}
+      </select>
+      <button type="button" class="magic-clear-spell" data-target="magic-eff-spell-{{row}}" title="{{localize 'MAGIC.ClearSpell'}}">&#10005;</button>
+      <input type="checkbox" class="magic-eff-perm" name="magic-eff-perm-{{row}}">
+      <div class="magic-counter">
+        <button type="button" class="magic-counter-btn" data-delta="-1">&#8722;</button>
+        <input type="number" class="magic-eff-restr" step="1" value="0" data-min="0" data-max="3" name="magic-eff-restr-{{row}}">
+        <button type="button" class="magic-counter-btn" data-delta="1">&#43;</button>
+      </div>
+      {{/each}}
+    </div>
+  </div>
+
+  {{!-- ============ MISC ITEM ============ --}}
+  <div class="magic-cat" data-cat="misc" style="display:none;">
+    <div class="magic-controls-row">
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-dmg-formula">{{localize 'MAGIC.DmgFormula'}}</label>
+        <input type="text" id="magic-dmg-formula" name="magic-dmg-formula" placeholder="6d6" maxlength="10">
+      </div>
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-misc-weight">{{localize 'MAGIC.Weight'}}</label>
+        <input type="number" id="magic-misc-weight" name="magic-weight" min="0" step="1" value="0">
+      </div>
+    </div>
+    <div class="magic-subtitle">{{localize 'MAGIC.SpellLevels'}}</div>
+    <div class="magic-spell-levels">
+      {{#each magicSpellRows as |row|}}
+      <select class="magic-misc-spell" name="magic-misc-spell-{{row}}">
+        <option value="">—</option>
+        {{!-- Options populated from the selected caster's spell items --}}
+      </select>
+      <button type="button" class="magic-clear-spell" data-target="magic-misc-spell-{{row}}" title="{{localize 'MAGIC.ClearSpell'}}">&#10005;</button>
+      {{/each}}
+    </div>
+    <div class="magic-controls-row">
+      <div class="magic-field">
+        <label>{{localize 'MAGIC.Mode'}}</label>
+        <div class="magic-mode-toggle">
+          <input type="radio" id="magic-mode-charges" name="magic-mode" value="charges" checked>
+          <label for="magic-mode-charges">{{localize 'MAGIC.ModeCharges'}}</label>
+          <input type="radio" id="magic-mode-permanent" name="magic-mode" value="permanent">
+          <label for="magic-mode-permanent">{{localize 'MAGIC.ModePermanent'}}</label>
+          <input type="radio" id="magic-mode-uses" name="magic-mode" value="uses">
+          <label for="magic-mode-uses">{{localize 'MAGIC.ModeUses'}}</label>
+        </div>
+      </div>
+    </div>
+    <div class="magic-controls-row">
+      <div class="magic-field magic-field-narrow magic-mode-field" data-mode="charges">
+        <label for="magic-charges">{{localize 'MAGIC.Charges'}}</label>
+        <input type="number" id="magic-charges" name="magic-charges" min="1" max="99" step="1" value="10">
+      </div>
+      <div class="magic-field magic-mode-field" data-mode="charges">
+        <label>&nbsp;</label>
+        <div class="magic-check">
+          <input type="checkbox" id="magic-nonrech" name="magic-nonrech">
+          <label for="magic-nonrech">{{localize 'MAGIC.NonRechargeable'}}</label>
+        </div>
+      </div>
+      <div class="magic-field magic-field-narrow magic-mode-field" data-mode="uses" style="display:none;">
+        <label for="magic-period">{{localize 'MAGIC.Period'}}</label>
+        <select id="magic-period" name="magic-period">
+          <option value="hour">{{localize 'MAGIC.Period_hour'}}</option>
+          <option value="day" selected>{{localize 'MAGIC.Period_day'}}</option>
+          <option value="week">{{localize 'MAGIC.Period_week'}}</option>
+          <option value="month">{{localize 'MAGIC.Period_month'}}</option>
+        </select>
+      </div>
+      <div class="magic-field magic-field-narrow magic-mode-field" data-mode="uses" style="display:none;">
+        <label for="magic-uses-period">{{localize 'MAGIC.UsesPerPeriod'}}</label>
+        <input type="number" id="magic-uses-period" name="magic-uses-period" min="1" max="10" step="1" value="1">
+      </div>
+    </div>
+  </div>
+
+  {{!-- ============ CONSTRUCT ============ --}}
+  <div class="magic-cat" data-cat="construct" style="display:none;">
+    <div class="magic-controls-row">
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-hd">{{localize 'MAGIC.HitDice'}}</label>
+        <input type="number" id="magic-hd" name="magic-hd" min="1" max="36" step="1" value="4">
+      </div>
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-asterisks">{{localize 'MAGIC.Asterisks'}}</label>
+        <input type="number" id="magic-asterisks" name="magic-asterisks" min="0" max="6" step="1" value="0">
+      </div>
+    </div>
+  </div>
+
+  {{!-- ============ HUGE ITEM ============ --}}
+  <div class="magic-cat" data-cat="huge" style="display:none;">
+    <div class="magic-controls-row">
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-frame-levels">{{localize 'MAGIC.FrameLevels'}}</label>
+        <input type="number" id="magic-frame-levels" name="magic-frame-levels" min="0" max="99" step="1" value="0">
+      </div>
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-extra-cost">{{localize 'MAGIC.ExtraCost'}}</label>
+        <input type="number" id="magic-extra-cost" name="magic-extra-cost" min="0" step="100" value="0">
+      </div>
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-max-spell">{{localize 'MAGIC.MaxSpellLevel'}}</label>
+        <input type="number" id="magic-max-spell" name="magic-max-spell" min="0" max="9" step="1" value="0">
+      </div>
+      <div class="magic-field magic-field-narrow">
+        <label for="magic-huge-weight">{{localize 'MAGIC.Weight'}}</label>
+        <input type="number" id="magic-huge-weight" name="magic-huge-weight" min="0" step="10" value="0">
+      </div>
+    </div>
+  </div>
+
+  {{!-- Results --}}
+  <div class="magic-results" id="magic-results">
+    <div class="magic-results-header">
+      <span class="magic-results-title">{{localize 'MAGIC.ResultsTitle'}}</span>
+      <span class="magic-results-total" id="magic-total">—</span>
+      <span class="magic-results-days" id="magic-days">—</span>
+    </div>
+    <div class="magic-breakdown" id="magic-breakdown"></div>
+    <div class="magic-rolls" id="magic-rolls"></div>
+    <div class="magic-warnings" id="magic-warnings"></div>
+    <div class="magic-roll-results" id="magic-roll-results"></div>
+    <div class="magic-time-hint">{{localize 'MAGIC.TimeHint'}}</div>
+  </div>
+
+  {{!-- Actions --}}
+  <div class="magic-actions">
+    <button type="button" class="magic-btn-pricing" data-action="magicPricing" id="magic-btn-pricing" title="{{localize 'MAGIC.PricingTitle'}}">
+      <i class="fas fa-coins"></i> {{localize 'MAGIC.Pricing'}}
+    </button>
+    <button type="button" class="magic-btn-clear" data-action="magicClear" id="magic-btn-clear" title="{{localize 'MAGIC.ClearData'}}">
+      <i class="fas fa-eraser"></i> {{localize 'MAGIC.ClearData'}}
+    </button>
+    <button type="button" class="magic-btn-roll" data-action="magicRoll" id="magic-btn-roll">
+      <i class="fas fa-dice"></i> {{localize 'MAGIC.RollSuccess'}}
+    </button>
+    <button type="button" class="magic-btn-create" data-action="magicCreate" id="magic-btn-create">
+      <i class="fas fa-hammer"></i> {{localize 'MAGIC.CreateItem'}}
+    </button>
+    <button type="button" class="magic-btn-god" data-action="magicGodMode" id="magic-btn-god" title="{{localize 'MAGIC.GodModeTitle'}}">
+      <i class="fas fa-crown"></i>
+    </button>
+  </div>
+
+</div>

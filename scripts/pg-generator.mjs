@@ -29,6 +29,8 @@ import {
 } from './class-keys.mjs';
 import { EXPLORATION_ABILITIES } from './fade-rolls.mjs';
 
+const GOLD_ITEM_UUID = 'Compendium.fade-compendiums.item-compendium.Item.8qd1fzwJ5gN1ulwm';
+
 // Fixed items added to all characters - Oggetti fissi aggiunti a tutti i personaggi
 const FIXED_ITEMS = [
   { uuid: 'Compendium.fade-compendiums.item-compendium.Item.ocHxOKvcCTL4aXcV', qty: 1 }, // Zaino
@@ -38,7 +40,7 @@ const FIXED_ITEMS = [
   { uuid: 'Compendium.fade-compendiums.item-compendium.Item.g71I73ETpOuvSgNY', qty: 1 }, // Otre
   { uuid: 'Compendium.fade-compendiums.item-compendium.Item.APdZ1PKHBWeYdGq4', qty: 1 }, // Acqua
   { uuid: 'Compendium.fade-compendiums.item-compendium.Item.IEC3TVun30HQEtWG', qty: 1 }, // Razioni speciali
-  { uuid: 'Compendium.fade-compendiums.item-compendium.Item.8qd1fzwJ5gN1ulwm', qty: '3d6' } // Monete d'oro
+  { uuid: GOLD_ITEM_UUID, qty: '3d6' } // Monete d'oro
 ];
 
 // Height and Weight Tables by Race and Sex (RC Rules) - Tabelle Altezza e Peso per Razza e Sesso (Regole RC)
@@ -572,11 +574,14 @@ export class PGGenerator {
     const languages = this._buildLanguages(classKey, species, alignment, stats.int);
     
     // Calculate weapon mastery points and skill slots - Calcola punti padronanza armi e slot abilità
-    const weaponMasteryPoints = this._getWeaponMasteryPoints(classKey, level);
-    const skillSlots = this._getSkillSlots(classKey, species, level, stats.int);
+    const weaponMasteryPoints = this._getWeaponMasteryPoints(classKey, species, level);
+    const skillSlots = this._getSkillSlots(classKey, species, level, stats.int, xpCurrent);
     
     // Build GM notes (without languages and XP bonus) - Costruisci note GM (senza lingue e bonus PX)
-    const gmNotes = `=== ${game.i18n.localize('MASTERY.Title')} ===<br>${game.i18n.localize('MASTERY.Points')}: ${weaponMasteryPoints}<br><br>=== ${game.i18n.localize('SKILLS.Title')} ===<br>${game.i18n.localize('SKILLS.Slots')}: ${skillSlots}`;
+    const masteryLabel = isDemihuman(classKey, species)
+      ? game.i18n.localize('MASTERY.DemihumanPoints')
+      : game.i18n.localize('MASTERY.Points');
+    const gmNotes = `=== ${game.i18n.localize('MASTERY.Title')} ===<br>${masteryLabel}: ${weaponMasteryPoints}<br><br>=== ${game.i18n.localize('SKILLS.Title')} ===<br>${game.i18n.localize('SKILLS.Slots')}: ${skillSlots}`;
     
     // Get token image - Ottieni immagine token
     const tokenImg = this._getTokenImage(classKey);
@@ -779,67 +784,60 @@ export class PGGenerator {
     return game.i18n.localize('LANGUAGE.IntEffect18');
   }
 
-  // Calculate weapon mastery points
-  _getWeaponMasteryPoints(classKey, level) {
-    const fighter = isFighter(classKey);
+  // RC Weapon Choices by Experience Level (p.117): fighters start with 4 choices,
+  // other humans with 2; +1 choice at each milestone (fighters also at 19/27/33);
+  // +1 per 200,000 XP above max level. Demihumans get no choices — Basic in all
+  // class-allowed weapons; returned count is their training opportunities
+  // (levels 4 and 8, plus 12 for dwarves; +1 per 200,000 XP past max level).
+  _getWeaponMasteryPoints(classKey, species, level) {
     const lvl = Number(level) || 1;
-    
-    const thresholds = [1, 3, 6, 9, 11, 15, 19, 23, 27, 30, 33, 36];
-    let points = 0;
-    
-    if (fighter) {
-      for (const t of thresholds) {
-        if (lvl >= t) points += 2;
-      }
-    } else {
-      for (const t of thresholds) {
-        if (lvl >= t) points++;
-      }
+    const reached = (arr) => arr.filter(t => lvl >= t).length;
+
+    if (isDemihuman(classKey, species)) {
+      let trainings = reached([4, 8]);
+      if ((isDwarf(classKey) || species === 'Dwarf') && lvl >= 12) trainings += 1;
+      return trainings;
     }
-    
-    return points;
+
+    const fighter = isFighter(classKey);
+    const milestones = fighter
+      ? [3, 6, 9, 11, 15, 19, 23, 27, 30, 33, 36]
+      : [3, 6, 9, 11, 15, 23, 30, 36];
+    return (fighter ? 4 : 2) + reached(milestones);
   }
 
-  // Calculate general skill slots - Calcola slot abilità generali
-  _getSkillSlots(classKey, species, level, intScore) {
+  // RC general skill slots (p.84): everyone starts with 4 slots + INT bonus
+  // (13-15:+1, 16-17:+2, 18:+3) — the INT bonus is part of the starting amount.
+  // Humans: +1 every four levels (5,9,...,33). Demihumans: +1 at 5th and 9th
+  // (halflings: 5th only), then XP-based — dwarf 1,200,000 then +800,000;
+  // elf 1,350,000 then +1,000,000; halfling 300,000 then +1,200,000.
+  _getSkillSlots(classKey, species, level, intScore, xp = 0) {
     const lvl = Number(level) || 1;
     const int = Number(intScore) || 0;
     
     const dwarf = isDwarf(classKey) || species === 'Dwarf';
     const elf = isElf(classKey) || species === 'Elf';
     const halfling = isHalfling(classKey) || species === 'Halfling';
-    const demihuman = isDemihuman(classKey, species);
-    
-    let slots = 0;
-    
-    if (demihuman) {
-      if (lvl >= 1) slots = 4;
+
+    let slots = 4;
+    if (int >= 18) slots += 3;
+    else if (int >= 16) slots += 2;
+    else if (int >= 13) slots += 1;
+
+    if (dwarf || elf || halfling) {
       if (lvl >= 5) slots += 1;
-      if (lvl >= 9) slots += 1;
-      if (dwarf && lvl >= 12) {
-        const extraLevels = Math.max(0, lvl - 12);
-        slots += Math.floor(extraLevels / 4);
-      } else if (elf && lvl >= 11) {
-        const extraLevels = Math.max(0, lvl - 11);
-        slots += Math.floor(extraLevels / 5);
-      } else if (halfling && lvl >= 9) {
-        const extraLevels = Math.max(0, lvl - 9);
-        slots += Math.floor(extraLevels / 6);
-      }
+      if (!halfling && lvl >= 9) slots += 1;
+      const xpNum = Number(xp) || 0;
+      const [first, step] = dwarf ? [1200000, 800000]
+        : elf ? [1350000, 1000000]
+        : [300000, 1200000];
+      if (xpNum >= first) slots += 1 + Math.floor((xpNum - first) / step);
     } else {
-      const thresholds = [1, 5, 9, 13, 17, 21, 25, 29, 33];
-      for (const t of thresholds) {
-        if (lvl >= t) slots++;
+      for (const t of [5, 9, 13, 17, 21, 25, 29, 33]) {
+        if (lvl >= t) slots += 1;
       }
     }
-    
-    // INT bonus at level 1 - Bonus INT al livello 1
-    if (lvl === 1) {
-      if (int >= 18) slots += 3;
-      else if (int >= 16) slots += 2;
-      else if (int >= 13) slots += 1;
-    }
-    
+
     return slots;
   }
   
@@ -1022,19 +1020,20 @@ export class PGGenerator {
   /**
    * Add fixed items from UUIDs to actor - Aggiunge oggetti fissi da UUID all'attore
    */
-  async _addFixedItems(actor) {
+  async _addFixedItems(actor, { excludeGold = false } = {}) {
     let success = 0;
     let failed = 0;
     for (const itemDef of FIXED_ITEMS) {
+      if (excludeGold && itemDef.uuid === GOLD_ITEM_UUID) continue;
       const result = await this._importItemFromUuid(actor, itemDef.uuid, itemDef.qty);
       if (result) success++;
       else failed++;
     }
   }
   
-  async _addStartingEquipment(actor, classItemOrKey) {
+  async _addStartingEquipment(actor, classItemOrKey, opts) {
     // Add fixed base items to all characters - Aggiunge oggetti base fissi a tutti i personaggi
-    await this._addFixedItems(actor);
+    await this._addFixedItems(actor, opts);
     
     // Add class-specific equipment from kit - Aggiunge equipaggiamento specifico per classe dal kit
     await this._addClassEquipmentFromKit(actor, classItemOrKey);
@@ -1347,7 +1346,22 @@ export class PGGenerator {
   
   async _addClassKitEquipment(actor, classItemOrKey, level) {
     // Add equipment from class kit using CLASS_EQUIPMENT_KITS (keyed via class key)
-    await this._addStartingEquipment(actor, classItemOrKey);
+    // Gold comes only from the "Solo monete d'oro" formula — skip the fixed 3d6 purse.
+    await this._addStartingEquipment(actor, classItemOrKey, { excludeGold: true });
+    // Gold granted = "Solo monete d'oro" total minus the value of drawn equipment
+    const equipmentValue = this._getEquipmentValue(actor);
+    await this._addGoldForEquipment(actor, level, equipmentValue);
+  }
+
+  // Sum of system.cost × quantity over non-currency items on the actor
+  _getEquipmentValue(actor) {
+    let total = 0;
+    for (const item of actor.items) {
+      const s = item.system || {};
+      if (Array.isArray(s.tags) && s.tags.includes('currency')) continue;
+      total += (Number(s.cost) || 0) * (Number(s.quantity) || 1);
+    }
+    return Math.round(total);
   }
   
   async _addRandomEquipment(actor) {
@@ -1355,29 +1369,44 @@ export class PGGenerator {
     await this._addFixedItems(actor);
   }
   
-  async _addGoldForEquipment(actor, level) {
-    // Calculate starting gold: (3d6*10) + 10% per level - Calcola oro iniziale: (3d6*10) + 10% per livello
-    const rollGold = () => {
-      let total = 0;
-      for (let i = 0; i < 3; i++) {
-        total += Math.floor(Math.random() * 6) + 1;
-      }
-      return total * 10;
-    };
-    
-    const baseGold = rollGold();
-    const levelBonus = Math.floor(baseGold * (level - 1) * 0.1);
-    const totalGold = baseGold + levelBonus;
-    
+  async _addGoldForEquipment(actor, level, discount = 0) {
+    // RC p.61: 1st-level characters start with 3d6×10 gp. Above 1st, "Creating
+    // High-Level Player Characters" (RC pp.129-130): ~1,000 gp per level for
+    // nonmagical equipment + leftover cash equal to 1% of XP total. The bulk is
+    // flagged isDropped (stored wealth) so thousands of coins don't over-encumber
+    // the actor and blank its derived movement rates; a 3d6×10 pouch is carried.
+    // `discount` subtracts the value of equipment already granted (class kit).
+    const lvl = Number(level) || 1;
+    let pouchGold = 0;
+    for (let i = 0; i < 3; i++) pouchGold += Math.floor(Math.random() * 6) + 1;
+    pouchGold *= 10;
+    const xp = lvl > 1 ? (parseInt(actor.system?.details?.xp?.value) || 0) : 0;
+    const wealthGold = lvl <= 1 ? 0 : (lvl * 1000) + Math.floor(xp * 0.01);
+    const totalGold = Math.max(0, pouchGold + wealthGold - (Number(discount) || 0));
+    const carriedGold = Math.min(pouchGold, totalGold);
+    const stashedGold = totalGold - carriedGold;
+
     // Add gold using the actual compendium item - Aggiungi oro usando l'oggetto compendium reale
-    const goldUuid = 'Compendium.fade-compendiums.item-compendium.Item.8qd1fzwJ5gN1ulwm';
+    const goldUuid = GOLD_ITEM_UUID;
     try {
       const goldItem = await fromUuid(goldUuid);
       if (goldItem) {
-        const itemData = goldItem.toObject();
-        itemData.system = itemData.system || {};
-        itemData.system.quantity = totalGold;
-        await actor.createEmbeddedDocuments('Item', [itemData]);
+        const items = [];
+        if (carriedGold > 0) {
+          const pouchData = goldItem.toObject();
+          pouchData.system = pouchData.system || {};
+          pouchData.system.quantity = carriedGold;
+          items.push(pouchData);
+        }
+        if (stashedGold > 0) {
+          const hoardData = goldItem.toObject();
+          hoardData.system = hoardData.system || {};
+          hoardData.system.quantity = stashedGold;
+          hoardData.system.isDropped = true;
+          hoardData.name = `${goldItem.name} (${game.i18n.localize('GENERATOR.GoldStashed')})`;
+          items.push(hoardData);
+        }
+        if (items.length) await actor.createEmbeddedDocuments('Item', items);
       }
     } catch (err) {
       console.warn(`${MODULE_ID} | Could not add gold from compendium:`, err);

@@ -589,7 +589,7 @@ function removeActionBarButton() {
 }
 
 /** Add the on-screen DM Screen book icon to the action bar (GM only, if setting enabled). */
-function addActionBarButton() {
+function addActionBarButton(attempts = 0) {
   if (!game.user.isGM) return;
   if (!game.settings.get(MODULE_ID, 'showActionBarButton')) return;
 
@@ -598,9 +598,20 @@ function addActionBarButton() {
     if (!$uiBottom.length) return;
     if ($uiBottom.find('.fd-ds-action-btn').length > 0) return;
 
+    // The button only belongs inside the hotbar; if it is not rendered yet,
+    // retry rather than appending to #ui-bottom (a flex column → it would
+    // land on its own row above the bar).
+    const $hotbar = $uiBottom.children('#hotbar').first().length
+      ? $uiBottom.children('#hotbar').first()
+      : $uiBottom.find('#hotbar, .hotbar').first();
+    if (!$hotbar.length) {
+      if (attempts < 20) setTimeout(() => addActionBarButton(attempts + 1), 500);
+      return;
+    }
+
     const button = $(`
       <div class="macro-slot fd-ds-action-btn" 
-           style="margin: 8px; flex: 0 0 auto; pointer-events: auto;">
+           style="margin: 4px 6px 4px 4px; flex: 0 0 auto; pointer-events: auto;">
         <button class="flexcol fd-ds-btn"
                 data-tooltip="${game.i18n.localize('BUTTON.Title')}"
                 style="width: 50px; height: 50px; pointer-events: auto; border-radius: 24px 24px 5px 5px; background-color: rgba(11, 10, 19, 0.4);"
@@ -622,17 +633,8 @@ function addActionBarButton() {
       }
     });
 
-    const $fadedUi = $uiBottom.find('.faded-ui');
-    if ($fadedUi.length) {
-      $fadedUi.before(button);
-    } else {
-      const $hotbar = $uiBottom.find('.hotbar');
-      if ($hotbar.length) {
-        $hotbar.before(button);
-      } else {
-        $uiBottom.append(button);
-      }
-    }
+    // Inside the hotbar as first child: the bar is flexrow, so it lands leftmost (left of slot 1)
+    $hotbar.prepend(button);
   } catch (err) {
     console.error('[fantastic-depths-dm-screen] Error adding action bar button:', err);
   }
@@ -649,6 +651,20 @@ Hooks.on('ready', () => {
   if (!game.user.isGM) return;
   // Wait for UI to be fully loaded
   setTimeout(() => addActionBarButton(), 1000);
+});
+
+// Re-insert the button whenever the hotbar re-renders (ApplicationV2 wipes custom children on re-render)
+Hooks.on('renderHotbar', () => {
+  if (!game.user.isGM) return;
+  const btn = document.querySelector('.fd-ds-action-btn');
+  const hotbar = document.querySelector('#ui-bottom #hotbar');
+  if (!hotbar) return;
+  if (btn) {
+    // Exists but misplaced (e.g. appended before the hotbar first rendered) — move it in
+    if (btn.parentElement !== hotbar) hotbar.prepend(btn);
+  } else {
+    addActionBarButton();
+  }
 });
 
 // Debounce timer per evitare render multipli ravvicinati
@@ -1086,7 +1102,10 @@ function registerSettings() {
       party: 'SETTINGS.DefaultTab.Party',
       award: 'SETTINGS.DefaultTab.Award',
       pending: 'SETTINGS.DefaultTab.Pending',
-      generator: 'SETTINGS.DefaultTab.Generator'
+      request: 'TABS.Request',
+      generator: 'SETTINGS.DefaultTab.Generator',
+      encounter: 'TABS.Encounter',
+      magic: 'TABS.Magic'
     },
     default: 'party'
   });
@@ -1233,6 +1252,24 @@ function registerSettings() {
     hint: 'Storage for encounter generator form values and last generated monsters',
     scope: 'client',
     config: false, // Hidden from user
+    type: Object,
+    default: {}
+  });
+
+  game.settings.register(MODULE_ID, 'generatorState', {
+    name: 'Generator State',
+    hint: 'Storage for character generator form values',
+    scope: 'client',
+    config: false,
+    type: Object,
+    default: {}
+  });
+
+  game.settings.register(MODULE_ID, 'magicState', {
+    name: 'Magic State',
+    hint: 'Storage for magic item creation form values',
+    scope: 'client',
+    config: false,
     type: Object,
     default: {}
   });

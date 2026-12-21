@@ -1,0 +1,34 @@
+{{!-- Compendium pricing browser: left list (grouped by folder) + right detail --}}
+<div class="cp-root">
+
+  <div class="cp-toolbar">
+    <input type="text" class="cp-search" placeholder="{{localize 'MAGIC.PricingSearch'}}">
+    <label class="cp-toggle">
+      <input type="checkbox" class="cp-only-unpriced">
+      {{localize 'MAGIC.PricingOnlyUnpriced'}}
+    </label>
+    <span class="cp-count">{{priced}}/{{total}} {{localize 'MAGIC.PricingPriced'}}</span>
+    <button type="button" class="cp-apply" title="{{localize 'MAGIC.PricingApplyTitle'}}">
+      <i class="fas fa-save"></i> {{localize 'MAGIC.PricingApply'}}
+    </button>
+  </div>
+
+  <div class="cp-body">
+    <div class="cp-list">
+      {{#each groups}}
+      <div class="cp-group">{{name}} <span class="cp-group-count">{{items.length}}</span></div>
+      {{#each items}}
+      <div class="cp-row" data-idx="{{idx}}">
+        <img class="cp-icon" src="{{img}}" alt="">
+        <span class="cp-name">{{name}}</span>
+        <span class="cp-price cp-cls-{{cls}}">{{priceLabel}}</span>
+      </div>
+      {{/each}}
+      {{/each}}
+    </div>
+    <div class="cp-detail">
+      <p class="cp-empty">{{localize 'MAGIC.PricingSelect'}}</p>
+    </div>
+  </div>
+
+</div>

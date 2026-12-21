@@ -24,6 +24,16 @@ import {
   addActorToPartyTracker,
   removeActorFromPartyTracker
 } from './party-source.mjs';
+import {
+  computeMagicItem,
+  rollSuccessChecks,
+  createMagicItem,
+  getAllSpells,
+  getAllItemsOfType,
+  getItemBase,
+  hasCraftSkill,
+  actorFunds
+} from './magic-items.mjs';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const MODULE_ID = 'fantastic-depths-dm-screen';
@@ -81,7 +91,12 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       selectRollType: this._onSelectRollType,
       sendRequest: this._onSendRequest,
       toggleChatVisibility: this._onToggleChatVisibility,
-      toggleRequestRollMode: this._onToggleRequestRollMode
+      toggleRequestRollMode: this._onToggleRequestRollMode,
+      magicRoll: this._onMagicRoll,
+      magicCreate: this._onMagicCreate,
+      magicClear: this._onMagicClear,
+      magicGodMode: this._onMagicGodMode,
+      magicPricing: this._onMagicPricing
     }
   };
   
@@ -96,10 +111,14 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.currentTab = game.settings.get(MODULE_ID, 'defaultTab') || 'party';
     this.actors = [];
     this.pendingXPData = {};
-    this.generatorState = {}; // Store generator form values across tab switches
+    // Generator + magic states persist via client settings (survive window close/reopen)
+    this.generatorState = game.settings.get(MODULE_ID, 'generatorState') || {};
     
     // Encounter state is kept in-memory only (survives tab switches, resets on F5)
     this.encounterState = {};
+
+    this.magicState = game.settings.get(MODULE_ID, 'magicState') || { values: {}, lastRolls: null };
+    if (!this.magicState.values) this.magicState.values = {};
     
     // Generator state
     this.genStats = { str: 0, int: 0, wis: 0, dex: 0, con: 0, cha: 0 };
@@ -206,6 +225,9 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     context.requestTabHTML = await this._renderTabTemplate('request-tab.html', context);
     context.generatorTabHTML = await this._renderTabTemplate('generator-tab.html', context);
     context.encounterTabHTML = await this._renderTabTemplate('encounter-tab.html', context);
+    context.magicEffectRows = [0, 1, 2];
+    context.magicSpellRows = [0, 1, 2, 3, 4, 5];
+    context.magicTabHTML = await this._renderTabTemplate('magic-tab.html', context);
     
     return context;
   }
@@ -230,7 +252,8 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       { id: 'pending', label: game.i18n.localize('TABS.Pending'), icon: 'fa-hourglass-half', tooltip: `${game.i18n.localize('TABS.PendingTooltip')} (${this.pendingCount})`, active: this.currentTab === 'pending' },
       { id: 'request', label: game.i18n.localize('TABS.Request'), icon: 'fa-dice-d20', tooltip: game.i18n.localize('TABS.RequestTooltip'), active: this.currentTab === 'request' },
       { id: 'generator', label: game.i18n.localize('TABS.Generator'), icon: 'fa-user-plus', tooltip: game.i18n.localize('TABS.GeneratorTooltip'), active: this.currentTab === 'generator' },
-      { id: 'encounter', label: game.i18n.localize('TABS.Encounter'), icon: 'fa-dragon', tooltip: game.i18n.localize('TABS.EncounterTooltip'), active: this.currentTab === 'encounter' }
+      { id: 'encounter', label: game.i18n.localize('TABS.Encounter'), icon: 'fa-dragon', tooltip: game.i18n.localize('TABS.EncounterTooltip'), active: this.currentTab === 'encounter' },
+      { id: 'magic', label: game.i18n.localize('TABS.Magic'), icon: 'fa-magic', tooltip: game.i18n.localize('TABS.MagicTooltip'), active: this.currentTab === 'magic' }
     ];
   }
   
@@ -520,6 +543,14 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.currentTab === 'encounter') {
       this._saveEncounterState();
     }
+    // Save magic state before switching away; restore pre-magic window height
+    if (this.currentTab === 'magic') {
+      this._saveMagicState();
+      if (this._preMagicHeight) {
+        this.setPosition({ height: this._preMagicHeight });
+        this._preMagicHeight = null;
+      }
+    }
     
     this.currentTab = tab;
     await this.render();
@@ -551,6 +582,7 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       alignment: form.querySelector('#char-alignment')?.value || '__RANDOM__',
       equipment: form.querySelector('#char-equipment')?.value || '__CLASS_KIT__'
     };
+    game.settings.set(MODULE_ID, 'generatorState', this.generatorState);
   }
   
   _restoreGeneratorState() {
@@ -974,6 +1006,11 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.currentTab === 'encounter') {
       this._initEncounterTab();
     }
+
+    // ── Magic Tab setup ──────────────────────────────────────────────────────
+    if (this.currentTab === 'magic') {
+      this._initMagicTab();
+    }
   }
 
   // ─── Encounter Tab ─────────────────────────────────────────────────────────
@@ -1066,7 +1103,7 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (state.lastResult) {
       this._renderEncounterResults(state.lastResult);
     }
-    
+
     // Restore last monsters for drop to scene
     if (state.lastMonsters) {
       this._lastGeneratedMonsters = state.lastMonsters;
@@ -1075,6 +1112,596 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (dropControls && this._lastGeneratedMonsters?.length > 0) {
         dropControls.style.display = 'flex';
       }
+    }
+  }
+
+  // ─── Magic Item Creation Tab (RC pp. 250-255) ───────────────────────────────
+
+  _saveMagicState() {
+    const section = this.element?.querySelector('.magic-section');
+    if (!section) return;
+    const values = {};
+    section.querySelectorAll('[name]').forEach(inp => {
+      if (inp.type === 'checkbox' || inp.type === 'radio') {
+        if (inp.checked) values[inp.name] = inp.type === 'radio' ? inp.value : true;
+        else if (inp.type === 'checkbox') values[inp.name] = false;
+      } else {
+        values[inp.name] = inp.value;
+      }
+    });
+    this.magicState = { values, lastRolls: this.magicState?.lastRolls ?? null };
+    game.settings.set(MODULE_ID, 'magicState', this.magicState);
+  }
+
+  _initMagicTab() {
+    const el = this.element;
+    const section = el.querySelector('.magic-section');
+    if (!section) return;
+
+    // Restore saved values
+    const saved = this.magicState?.values || {};
+    Object.entries(saved).forEach(([name, value]) => {
+      const inp = section.querySelector(`[name="${name}"]`);
+      if (!inp) return;
+      if (inp.type === 'checkbox') inp.checked = !!value;
+      else if (inp.type === 'radio') {
+        const radio = section.querySelector(`[name="${name}"][value="${value}"]`);
+        if (radio) radio.checked = true;
+      } else inp.value = value;
+    });
+
+    const updateVisibility = () => {
+      const cat = section.querySelector('#magic-category')?.value || 'weapon';
+      section.querySelectorAll('.magic-cat').forEach(div => {
+        div.style.display = div.dataset.cat.split(' ').includes(cat) ? '' : 'none';
+      });
+      section.querySelectorAll('[data-cat-only]').forEach(div => {
+        div.style.display = div.dataset.catOnly === cat ? '' : 'none';
+      });
+      const mode = section.querySelector('input[name="magic-mode"]:checked')?.value || 'charges';
+      section.querySelectorAll('.magic-mode-field').forEach(div => {
+        div.style.display = div.dataset.mode === mode ? '' : 'none';
+      });
+      // Free-text detail for "special" vs-groups (name = monster name, alignment = alignment)
+      const vsSel = section.querySelector('#magic-vs-group');
+      const vsSpecField = section.querySelector('#magic-vs-special-field');
+      const isSpecial = !!vsSel?.selectedOptions?.[0]?.dataset?.special;
+      if (vsSpecField) {
+        vsSpecField.style.display = isSpecial ? '' : 'none';
+        const lbl = section.querySelector('#magic-vs-special-label');
+        const inp = section.querySelector('#magic-vs-special');
+        const key = vsSel?.value === 'alignment' ? 'VsSpecialAlignment' : vsSel?.value === 'name' ? 'VsSpecialName' : 'VsSpecialGeneric';
+        if (lbl) lbl.textContent = game.i18n.localize(`MAGIC.${key}`);
+        if (inp) inp.placeholder = game.i18n.localize(`MAGIC.${key}Ph`);
+      }
+      applyConsumableRules();
+    };
+
+    // RC p.251: potions and scrolls are always charged, non-rechargeable items —
+    // one charge per dose (potion) or per contained spell (scroll)
+    const applyConsumableRules = () => {
+      const cat = section.querySelector('#magic-category')?.value;
+      const st = section.querySelector('#magic-subtype')?.value;
+      const consumable = cat === 'misc' && (st === 'scroll' || st === 'potion');
+      const chargesEl = section.querySelector('#magic-charges');
+      const nonRech = section.querySelector('#magic-nonrech');
+      section.querySelectorAll('input[name="magic-mode"]').forEach(r => { r.disabled = consumable; });
+      if (consumable) {
+        const modeCharges = section.querySelector('#magic-mode-charges');
+        if (modeCharges) modeCharges.checked = true;
+        section.querySelectorAll('.magic-mode-field').forEach(div => {
+          div.style.display = div.dataset.mode === 'charges' ? '' : 'none';
+        });
+        if (nonRech) { nonRech.checked = true; nonRech.disabled = true; }
+        if (chargesEl) {
+          chargesEl.value = st === 'scroll'
+            ? Math.max(1, Array.from(section.querySelectorAll('.magic-misc-spell')).filter(s => s.value).length)
+            : 1;
+          chargesEl.readOnly = true;
+        }
+      } else {
+        if (nonRech) nonRech.disabled = false;
+        if (chargesEl) chargesEl.readOnly = false;
+      }
+      // The item's own dmgFormula is meaningless for consumables — the contained
+      // spell carries the damage, so hide the field
+      const dmgField = section.querySelector('#magic-dmg-formula')?.closest('.magic-field');
+      if (dmgField) dmgField.style.display = consumable ? 'none' : '';
+    };
+
+    // Populate vs-group select from the system's actor groups
+    const vsGroupSelect = section.querySelector('#magic-vs-group');
+    if (vsGroupSelect && vsGroupSelect.options.length <= 1) {
+      const groups = (CONFIG.FADE?.ActorGroups || [])
+        .map(g => ({ value: g.id, label: game.i18n.localize(`FADE.Actor.actorGroups.${g.id}`) }))
+        .sort((a, b) => a.label.localeCompare(b.label, game.i18n.lang || 'en', { sensitivity: 'base' }));
+      for (const g of groups) {
+        const opt = document.createElement('option');
+        opt.value = g.value;
+        opt.textContent = g.label;
+        const def = (CONFIG.FADE?.ActorGroups || []).find(d => d.id === g.value);
+        if (def?.special) opt.dataset.special = '1';
+        vsGroupSelect.appendChild(opt);
+      }
+      // Re-apply saved value now that options exist
+      if (saved['magic-vs-group']) vsGroupSelect.value = saved['magic-vs-group'];
+    }
+
+    // Owner → enchantable-inventory dropdown (existing items to upgrade)
+    const ownerSel = section.querySelector('#magic-owner');
+    const itemSel = section.querySelector('#magic-item');
+    const refreshItemList = () => {
+      if (!itemSel) return;
+      const cat = section.querySelector('#magic-category')?.value;
+      const typeMap = { weapon: 'weapon', armor: 'armor', ammo: 'ammo' };
+      const wanted = typeMap[cat];
+      const actor = game.actors.get(ownerSel?.value);
+      itemSel.innerHTML = `<option value="">${game.i18n.localize('MAGIC.NewItem')}</option>`;
+      if (actor && wanted) {
+        for (const it of actor.items.filter(i => i.type === wanted)) {
+          const sys = it.system || {};
+          const mod = sys.mod;
+          const oldBonus = cat === 'armor'
+            ? (typeof mod === 'object' ? (Number(mod?.toHit) || 0) : (Number(mod) || 0))
+            : (typeof mod === 'object' ? (Number(mod?.toHit ?? mod?.toHitRanged) || 0) : 0);
+          const opt = document.createElement('option');
+          opt.value = it.id;
+          opt.textContent = it.name + (oldBonus ? ` (+${oldBonus})` : '');
+          opt.dataset.bonus = oldBonus;
+          opt.dataset.price = sys.cost ?? 0;
+          opt.dataset.enc = sys.weight ?? 0;
+          opt.dataset.damage = sys.damageRoll ?? '';
+          opt.dataset.ac = sys.ac ?? '';
+          opt.dataset.qty = sys.quantity ?? 1;
+          opt.dataset.itemName = it.name.replace(/\s*\((nuovo|new)\)\s*$/, '');
+          itemSel.appendChild(opt);
+        }
+      }
+      if (saved['magic-item'] && [...itemSel.options].some(o => o.value === saved['magic-item'])) {
+        itemSel.value = saved['magic-item'];
+      }
+      itemSel.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    // Resolve an item name to its mundane base type ("Mazza +2" → "Mazza"):
+    // strip the +N, then match the longest name prefix against the base tables.
+    // Needed because an enchanted item's stored cost is its magic value, not
+    // the mundane price the RC formula expects.
+    const findMundaneBase = (type, name) => {
+      const words = (name || '').replace(/\+\s*\d+/g, '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+      for (let len = words.length; len > 0; len--) {
+        const b = getItemBase(type, words.slice(0, len).join(' '));
+        if (b) return b;
+      }
+      return null;
+    };
+    const autofillExistingItem = () => {
+      const o = itemSel?.selectedOptions?.[0];
+      itemSel.dataset.suspectPrice = '';
+      if (!o?.value) return;
+      const set = (sel, v) => { const i = section.querySelector(sel); if (i) i.value = v; };
+      const cat = section.querySelector('#magic-category')?.value;
+      const base = findMundaneBase(cat, o.dataset.itemName);
+      const bs = base?.system || {};
+      const bqty = Math.max(1, parseInt(bs.quantity) || 1);
+      if (base) {
+        set('#magic-price', cat === 'ammo' ? Math.round((bs.cost || 0) / bqty * 100) / 100 : bs.cost);
+        set('#magic-enc', cat === 'ammo' ? Math.round((bs.weight || 0) / bqty * 100) / 100 : bs.weight);
+      } else {
+        set('#magic-price', o.dataset.price || 0);
+        set('#magic-enc', o.dataset.enc || 0);
+        if (parseInt(o.dataset.bonus) > 0) itemSel.dataset.suspectPrice = '1';
+      }
+      if (cat === 'weapon') set('#magic-damage', o.dataset.damage || '');
+      if (cat === 'armor') set('#magic-ac', o.dataset.ac || 0);
+      if (cat === 'ammo') set('#magic-qty', o.dataset.qty || 1);
+      set('#magic-bonus', Math.max(1, (parseInt(o.dataset.bonus) || 0) + 1));
+      set('#magic-name', o.dataset.itemName || '');
+    };
+    // Special component dropdown — every item in the owner's inventory
+    // (the rare component the RC requires for each enchantment).
+    const compSel = section.querySelector('#magic-component');
+    const compValEl = section.querySelector('#magic-component-value');
+    const cu = game.i18n.localize('MAGIC.CurrencyUnit');
+    const updateComponentValue = () => {
+      const v = compSel?.selectedOptions?.[0]?.dataset?.value;
+      if (compValEl) compValEl.textContent = v ? `= ${Number(v).toLocaleString()} ${cu}` : '';
+    };
+    const refreshComponentList = () => {
+      if (!compSel) return;
+      const actor = game.actors.get(ownerSel?.value);
+      const skipId = itemSel?.value || '';
+      compSel.innerHTML = `<option value="">${game.i18n.localize('MAGIC.ComponentNone')}</option>`;
+      if (actor) {
+        // Equipment tab only — exclude abilities, spells, skills, etc.
+        const gearTypes = new Set(['item', 'weapon', 'armor', 'ammo', 'light', 'treasure']);
+        for (const it of actor.items) {
+          if (it.id === skipId || !gearTypes.has(it.type)) continue;
+          const sys = it.system || {};
+          const qty = Math.max(1, parseInt(sys.quantity) || 1);
+          const val = Math.round((Number(sys.cost) || 0) * qty * 100) / 100;
+          const opt = document.createElement('option');
+          opt.value = it.id;
+          opt.textContent = `${it.name}${qty > 1 ? ` ×${qty}` : ''} (${val.toLocaleString()} ${cu})`;
+          opt.dataset.value = val;
+          compSel.appendChild(opt);
+        }
+      }
+      if (saved['magic-component'] && [...compSel.options].some(o => o.value === saved['magic-component'])) {
+        compSel.value = saved['magic-component'];
+      }
+      updateComponentValue();
+    };
+    ownerSel?.addEventListener('change', () => { refreshItemList(); refreshComponentList(); });
+    itemSel?.addEventListener('change', () => { autofillExistingItem(); refreshComponentList(); });
+    compSel?.addEventListener('change', updateComponentValue);
+    refreshItemList();
+    refreshComponentList();
+
+    // Populate effect spell selects from the selected caster's spell items
+    // (or every spell in the world/compendiums for the DUNGEON MASTER caster)
+    const refreshSpellSelects = async () => {
+      const casterId = section.querySelector('#magic-caster')?.value;
+      const diceOf = (f) => { const m = /(\d+)\s*d\s*6/i.exec(f || ''); return m ? parseInt(m[1]) : 0; };
+      let spells;
+      if (casterId === '__DM__') {
+        spells = (await getAllSpells()).map(s => ({ id: s.uuid, name: s.name, level: s.level, dmg: s.dmg ?? 0, dmgFormula: s.dmgFormula ?? '' }));
+      } else {
+        const actor = game.actors.get(casterId);
+        spells = (actor?.items.filter(i => i.type === 'spell') || [])
+          .map(i => ({ id: i.uuid, name: i.name, level: i.system?.spellLevel ?? 0, dmg: diceOf(i.system?.dmgFormula), dmgFormula: i.system?.dmgFormula || '' }));
+      }
+      spells.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, game.i18n.lang || 'en'));
+      section.querySelectorAll('.magic-eff-spell, .magic-misc-spell').forEach(sel => {
+        sel.innerHTML = '<option value="">—</option>';
+        for (const s of spells) {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = `${s.name} (${s.level})`;
+          opt.dataset.level = s.level;
+          opt.dataset.dmg = s.dmg;
+          opt.dataset.dmgFormula = s.dmgFormula;
+          sel.appendChild(opt);
+        }
+        const sv = saved[sel.name];
+        if (sv) sel.value = sv;
+      });
+      // Repopulation is async — recalc now that the restored selections are in place
+      updateVisibility();
+      this._recalcMagic();
+      this._fitMagicHeight();
+    };
+    refreshSpellSelects();
+
+    // Populate base-type selects (weapons/armors from world + compendiums)
+    const fillBaseSelect = async (selId, type) => {
+      const sel = section.querySelector(selId);
+      if (!sel) return;
+      const items = await getAllItemsOfType(type);
+      const names = Array.from(items.keys())
+        .sort((a, b) => a.localeCompare(b, game.i18n.lang || 'en', { sensitivity: 'base' }));
+      sel.innerHTML = '<option value="">—</option>';
+      for (const n of names) {
+        const opt = document.createElement('option');
+        opt.value = n;
+        opt.textContent = n;
+        sel.appendChild(opt);
+      }
+      const sv = saved[sel.name];
+      // Restoring a saved base type also re-applies its autofill (price/enc/name)
+      if (sv) { sel.value = sv; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    };
+    fillBaseSelect('#magic-weapon-type', 'weapon');
+    fillBaseSelect('#magic-armor-type', 'armor');
+    fillBaseSelect('#magic-ammo-type', 'ammo');
+
+    // Autofill base stats when a base type is chosen
+    const autofillBase = (type, name) => {
+      const base = getItemBase(type, name);
+      if (!base) return;
+      const s = base.system || {};
+      const set = (id, val) => { const i = section.querySelector(id); if (i && val !== undefined) i.value = val; };
+      // For ammo, price/enc are per piece — derive them from the bundle
+      const qty = Math.max(1, parseInt(s.quantity) || 1);
+      set('#magic-price', type === 'ammo' ? Math.round((s.cost || 0) / qty * 100) / 100 : s.cost);
+      set('#magic-enc', type === 'ammo' ? Math.round((s.weight || 0) / qty * 100) / 100 : s.weight);
+      if (type === 'weapon') set('#magic-damage', s.damageRoll);
+      if (type === 'armor') set('#magic-ac', s.ac);
+      if (type === 'ammo') set('#magic-qty', s.quantity);
+      if (!section.querySelector('#magic-name')?.value) set('#magic-name', base.name);
+    };
+
+    // Live recalc on any input/change inside the section
+    if (!section._hasMagicListener) {
+      const handler = (e) => {
+        if (e.target?.closest?.('.magic-counter')) {
+          // Clamp counter inputs to their data-min/data-max range (God Mode extends it)
+          let min = parseInt(e.target.dataset.min ?? '-99');
+          let max = parseInt(e.target.dataset.max ?? '99');
+          if (this.magicGodMode) { if (min < 0) min = -99; max = 99; }
+          const v = parseInt(e.target.value);
+          if (!Number.isNaN(v)) e.target.value = Math.max(min, Math.min(max, v));
+        }
+        if (e.target?.id === 'magic-caster') refreshSpellSelects();
+        if (e.target?.id === 'magic-category') refreshItemList();
+        if (e.target?.id === 'magic-weapon-type') autofillBase('weapon', e.target.value);
+        if (e.target?.id === 'magic-armor-type') autofillBase('armor', e.target.value);
+        if (e.target?.id === 'magic-ammo-type') autofillBase('ammo', e.target.value);
+        if (e.target?.id === 'magic-subtype') {
+          // Default encumbrance per subtype (values match the FaDe compendium items)
+          const w = section.querySelector('#magic-misc-weight');
+          const defaults = { item: 1, potion: 10, scroll: 1, ring: 1, wand: 10, staff: 40 };
+          if (w) w.value = defaults[e.target.value] ?? 1;
+        }
+        if (e.target?.classList?.contains('magic-misc-spell')) {
+          // Auto-fill the item's damage formula from the highest-damage selected spell
+          const dmgEl = section.querySelector('#magic-dmg-formula');
+          if (dmgEl) {
+            let max = 0, formula = '';
+            section.querySelectorAll('.magic-misc-spell').forEach(s => {
+              const o = s.selectedOptions?.[0];
+              const d = parseInt(o?.dataset.dmg) || 0;
+              if (d > max) { max = d; formula = o?.dataset.dmgFormula || ''; }
+            });
+            dmgEl.value = max > 0 ? (formula || `${max}d6`) : '';
+          }
+        }
+        this._saveMagicState(); updateVisibility(); this._recalcMagic();
+        this._fitMagicHeight();
+      };
+      section.addEventListener('input', handler);
+      section.addEventListener('change', handler);
+      section.addEventListener('click', (e) => {
+        const clearBtn = e.target.closest('.magic-clear-spell');
+        if (clearBtn && section.contains(clearBtn)) {
+          const sel = section.querySelector(`select[name="${clearBtn.dataset.target}"]`);
+          if (sel) {
+            sel.value = '';
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          return;
+        }
+        const counterBtn = e.target.closest('.magic-counter-btn');
+        if (counterBtn && section.contains(counterBtn)) {
+          const wrap = counterBtn.closest('.magic-counter');
+          const inp = wrap ? wrap.querySelector('input') : null;
+          if (inp) {
+            let min = parseInt(inp.dataset.min ?? '-99');
+            let max = parseInt(inp.dataset.max ?? '99');
+            if (this.magicGodMode) { if (min < 0) min = -99; max = 99; }
+            inp.value = Math.max(min, Math.min(max, (parseInt(inp.value) || 0) + (parseInt(counterBtn.dataset.delta) || 0)));
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }
+      });
+      section._hasMagicListener = true;
+    }
+
+    updateVisibility();
+    this._recalcMagic();
+    section.querySelector('#magic-btn-god')?.classList.toggle('active', !!this.magicGodMode);
+
+    // Restore last roll results
+    if (this.magicState?.lastRolls) {
+      this._renderMagicRollResults(this.magicState.lastRolls);
+    }
+
+    // Auto-fit window height to this tab's taller content; restore on exit
+    if (!this._preMagicHeight) this._preMagicHeight = this.position.height;
+    this._fitMagicHeight();
+  }
+
+  _fitMagicHeight() {
+    clearTimeout(this._magicFitTimer);
+    this._magicFitTimer = setTimeout(() => {
+      if (this.currentTab !== 'magic') return;
+      const content = this.element?.querySelector('.window-content');
+      if (!content) return;
+      // scrollHeight reports the container size when there's no overflow; sum the
+      // children instead so the window doesn't keep growing on every recalc
+      const cs = getComputedStyle(content);
+      let inner = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const kids = Array.from(content.children);
+      for (const child of kids) {
+        const m = getComputedStyle(child);
+        inner += child.offsetHeight + parseFloat(m.marginTop) + parseFloat(m.marginBottom);
+      }
+      const gap = parseFloat(cs.rowGap || cs.gap) || 0;
+      inner += gap * Math.max(0, kids.length - 1);
+      const headerH = this.element.querySelector('.window-header')?.offsetHeight || 30;
+      const needed = inner + headerH + 20;
+      const h = Math.min(Math.max(needed, 464), window.innerHeight - 60);
+      if (Math.abs(h - this.position.height) > 2) this.setPosition({ height: h });
+    }, 50);
+  }
+
+  _collectMagicParams() {
+    const el = this.element;
+    const q = (sel) => el.querySelector(sel);
+    const v = (sel) => q(sel)?.value ?? '';
+    const casterSelect = q('#magic-caster');
+    const opt = casterSelect?.selectedOptions?.[0];
+    const abilityKey = v('#magic-ability') || 'int';
+    const actor = this.actors.find(a => a.id === casterSelect?.value);
+
+    const effects = [];
+    el.querySelectorAll('.magic-eff-spell').forEach((sel, i) => {
+      const perms = el.querySelectorAll('.magic-eff-perm');
+      const restrs = el.querySelectorAll('.magic-eff-restr');
+      const opt = sel.selectedOptions?.[0];
+      effects.push({
+        level: parseInt(opt?.dataset.level) || 0,
+        name: opt?.value ? opt.textContent.replace(/\s*\(\d+\)\s*$/, '') : '',
+        uuid: opt?.value || '',
+        permanent: perms[i]?.checked || false,
+        restrictions: restrs[i]?.value || 0
+      });
+    });
+    const spellLevels = Array.from(el.querySelectorAll('.magic-misc-spell')).map(sel => {
+      const opt = sel.selectedOptions?.[0];
+      return {
+        level: parseInt(opt?.dataset.level) || 0,
+        name: opt?.value ? opt.textContent.replace(/\s*\(\d+\)\s*$/, '') : '',
+        uuid: opt?.value || '',
+        dmg: parseInt(opt?.dataset.dmg) || 0
+      };
+    }).filter(s => s.level > 0);
+
+    return {
+      casterId: casterSelect?.value,
+      casterName: casterSelect?.value === '__DM__' ? 'DUNGEON MASTER' : (actor?.name || opt?.textContent || '-'),
+      casterLevel: parseInt(opt?.dataset.level) || actor?.level || 1,
+      casterAbility: parseInt(opt?.dataset[abilityKey]) || actor?.abilities?.[abilityKey] || 10,
+      hasCraftSkill: hasCraftSkill(game.actors.get(casterSelect?.value)),
+      abilityKey,
+      category: v('#magic-category') || 'weapon',
+      name: v('#magic-name'), identified: q('#magic-identified')?.checked ?? false,
+      price: v('#magic-price'), enc: v('#magic-enc'), bonus: v('#magic-bonus'),
+      ac: v('#magic-ac'), damageRoll: v('#magic-damage'),
+      vsBonus: v('#magic-vs-bonus'), vsGroup: v('#magic-vs-group'), vsSpecial: v('#magic-vs-special'), vsRestrictions: v('#magic-vs-restrictions'),
+      ownerId: v('#magic-owner'), itemId: v('#magic-item'),
+      suspectPrice: el.querySelector('#magic-item')?.dataset?.suspectPrice === '1',
+      ownerFunds: game.actors.get(v('#magic-owner')) ? actorFunds(game.actors.get(v('#magic-owner'))) : null,
+      ownerName: game.actors.get(v('#magic-owner'))?.name || '',
+      weaponBase: v('#magic-weapon-type'), armorBase: v('#magic-armor-type'),
+      ammoBase: v('#magic-ammo-type'), qty: v('#magic-qty'),
+      effects,
+      spellLevels,
+      mode: q('input[name="magic-mode"]:checked')?.value || 'charges',
+      charges: v('#magic-charges'), nonRechargeable: q('#magic-nonrech')?.checked || false,
+      period: v('#magic-period'), usesPerPeriod: v('#magic-uses-period'), weight: v('#magic-misc-weight'),
+      hugeWeight: v('#magic-huge-weight'),
+      subtype: v('#magic-subtype'), dmgFormula: v('#magic-dmg-formula'),
+      hd: v('#magic-hd'), asterisks: v('#magic-asterisks'),
+      frameLevels: v('#magic-frame-levels'), extraCost: v('#magic-extra-cost'), maxSpellLevel: v('#magic-max-spell')
+    };
+  }
+
+  _recalcMagic() {
+    const el = this.element;
+    if (!el?.querySelector('#magic-results')) return;
+    const params = this._collectMagicParams();
+    const calc = computeMagicItem(params);
+
+    const cu = game.i18n.localize('MAGIC.CurrencyUnit');
+    const fmt = (n) => `${n.toLocaleString()} ${cu}`;
+    el.querySelector('#magic-total').textContent = `${game.i18n.localize('MAGIC.TotalCost')}: ${fmt(calc.total)}`;
+    el.querySelector('#magic-days').textContent = `${game.i18n.localize('MAGIC.Days')}: ${calc.days} · ${game.i18n.localize('MAGIC.MarketPrice')}: ${fmt(calc.total * 2)}`;
+    el.querySelector('#magic-breakdown').innerHTML = calc.breakdown
+      .map(b => `<div class="magic-breakdown-row${b.info ? ' magic-breakdown-info' : ''}"><span>${b.label}${b.info ? ' *' : ''}</span><span>${b.value.toLocaleString()} ${cu}</span></div>`)
+      .join('');
+    el.querySelector('#magic-rolls').innerHTML = calc.rolls
+      .map(r => `<div class="magic-roll-row"><span>${r.label}</span><b>${r.pct}%</b></div>`)
+      .join('');
+    el.querySelector('#magic-warnings').innerHTML = calc.warnings
+      .map(w => `<div class="magic-warning-row"><i class="fas fa-exclamation-triangle"></i> ${w}</div>`)
+      .join('');
+
+    // Dim the action buttons when locked or a hard RC rule is violated (God Mode bypasses)
+    el.querySelectorAll('#magic-btn-roll, #magic-btn-create').forEach(b => {
+      b.classList.toggle('magic-btn-locked', !this.magicGodMode && (calc.locked || (calc.violations?.length ?? 0) > 0));
+    });
+
+    // Roll results are stale after any recalc
+    const rr = el.querySelector('#magic-roll-results');
+    if (rr && this.magicState?.lastRolls) {
+      this.magicState.lastRolls = null;
+      rr.innerHTML = '';
+    }
+  }
+
+  _renderMagicRollResults(results) {
+    const box = this.element?.querySelector('#magic-roll-results');
+    if (!box) return;
+    const allPass = results.length > 0 && results.every(r => r.pass);
+    const last = results[results.length - 1];
+    const status = allPass
+      ? `<span class="magic-roll-pass">${game.i18n.localize('MAGIC.RollAllPass')}</span>`
+      : `<span class="magic-roll-fail">${last?.pass === false ? game.i18n.localize('MAGIC.RollFailRuined') : ''}</span>`;
+    box.innerHTML = results.map(r =>
+      `<div class="magic-roll-row"><span>${r.label} (${r.pct}%)</span><b>${r.roll} ${r.pass ? '&#10004;' : '&#10008;'}</b></div>`
+    ).join('') + status;
+    this._fitMagicHeight();
+  }
+
+  static _magicLocked(params) {
+    return params.casterId !== '__DM__' && params.casterLevel < 9;
+  }
+
+  static async _onMagicRoll(event, target) {
+    event.preventDefault();
+    const params = this._collectMagicParams();
+    if (!this.magicGodMode && this.constructor._magicLocked(params)) {
+      ui.notifications.warn(game.i18n.localize('MAGIC.LockedExplain'));
+      return;
+    }
+    const calc = computeMagicItem(params);
+    if (!this.magicGodMode && calc.violations?.length) {
+      ui.notifications.warn(calc.violations[0]);
+      return;
+    }
+    if (calc.rolls.length === 0) {
+      ui.notifications.warn(game.i18n.localize('MAGIC.NoRolls'));
+      return;
+    }
+    const results = await rollSuccessChecks(calc.rolls);
+    this.magicState.lastRolls = results;
+    this._renderMagicRollResults(results);
+  }
+
+  static _onMagicClear(event, target) {
+    event.preventDefault();
+    this.magicState = { values: {}, lastRolls: null };
+    game.settings.set(MODULE_ID, 'magicState', this.magicState);
+    this.render();
+  }
+
+  static async _onMagicPricing(event, target) {
+    event.preventDefault();
+    const { openCompendiumPricing } = await import('./compendium-pricing.mjs');
+    openCompendiumPricing();
+  }
+
+  static _onMagicGodMode(event, target) {
+    event.preventDefault();
+    this.magicGodMode = !this.magicGodMode;
+    target.closest('button')?.classList.toggle('active', this.magicGodMode);
+    if (!this.magicGodMode) {
+      this.element?.querySelectorAll('.magic-counter input').forEach(inp => {
+        const min = parseInt(inp.dataset.min ?? '-99');
+        const max = parseInt(inp.dataset.max ?? '99');
+        inp.value = Math.max(min, Math.min(max, parseInt(inp.value) || 0));
+      });
+    }
+    this._recalcMagic();
+    if (this.magicGodMode) ui.notifications.info(game.i18n.localize('MAGIC.GodModeOn'));
+  }
+
+  static async _onMagicCreate(event, target) {
+    event.preventDefault();
+    if (!game.user.isGM) {
+      ui.notifications.warn(game.i18n.localize('MAGIC.OnlyGM'));
+      return;
+    }
+    const params = this._collectMagicParams();
+    if (!this.magicGodMode && this.constructor._magicLocked(params)) {
+      ui.notifications.warn(game.i18n.localize('MAGIC.LockedExplain'));
+      return;
+    }
+    const calc = computeMagicItem(params);
+    if (!this.magicGodMode && calc.violations?.length) {
+      ui.notifications.warn(calc.violations[0]);
+      return;
+    }
+    if (calc.total <= 0) {
+      ui.notifications.warn(game.i18n.localize('MAGIC.NoCost'));
+      return;
+    }
+    try {
+      const item = await createMagicItem(params, calc, this.magicState?.lastRolls);
+      ui.notifications.info(game.i18n.format('MAGIC.ItemCreated', { name: item.name }));
+    } catch (err) {
+      console.error(`${MODULE_ID} | Magic item creation failed:`, err);
+      ui.notifications.error(game.i18n.localize('MAGIC.CreateError'));
     }
   }
 
@@ -1676,8 +2303,10 @@ export class PGPXManagerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   
   async close(options={}) {
-    // Save encounter state before closing
+    // Save tab states before closing
     this._saveEncounterState();
+    this._saveGeneratorState();
+    this._saveMagicState();
     
     // Clear global reference when closing
     globalThis.activePGPXApp = null;
