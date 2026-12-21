@@ -5,7 +5,8 @@
 - Publishing flow: commit to `main`, push, then `gh release create <version> --target main --latest`. The release workflow (.github/workflows/release.yml) builds module.zip, fills the `#{...}#` placeholders in module.json, updates the "latest" release, and publishes to the Foundry package manager.
 - The git remote URL embeds an expired token; push with `git -c credential.helper= -c credential.helper="!gh auth git-credential" push https://github.com/FR4NC35CO/fantastic-depths-dm-screen.git main`.
 - module.json keeps tokenized placeholders (`#{VERSION}#`, `#{MANIFEST}#`, `#{DOWNLOAD}#`) on purpose — do NOT replace them with real values in the repo.
-- Always keep `DEVLOG.md` (Italian design/progress log) up to date: update it during each work session and ALWAYS before creating a release.
+- Always keep `DEVLOG.md` (Italian design/progress log) up to date: update it during each work session and ALWAYS before creating a release. It is a LOCAL-ONLY file (gitignored) — never commit or push it.
+- ALWAYS ask the user before any git commit or push to GitHub — no autonomous commits.
 - After a release, bump the INSTALLED module.json `version` to the next `X.Y.Z-dev` (e.g. released 1.4.5 → installed `1.4.6-dev`) so Foundry never offers an update that would wipe local dev files. Foundry deletes the whole module folder on update.
 
 ## Metric conversion (scripts/metric-converter.mjs)
